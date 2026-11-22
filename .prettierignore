@@ -14,6 +14,8 @@ docs/probe-results*.json
 docs/api/
 # Unrelated local scratch files
 SSC_CGL_Mock_Exam.html
+# Generated downloadable apps (built by apps/ssc-cgl-mock/build.mjs)
+downloads/
 notes/
 temp/
 .agents/

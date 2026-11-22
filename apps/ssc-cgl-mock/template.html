@@ -1,0 +1,956 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="generator" content="apps/ssc-cgl-mock/build.mjs" />
+    <title>__TITLE__</title>
+    <style>
+      :root {
+        --bg: #f3f5f9;
+        --card: #ffffff;
+        --text: #1f2937;
+        --muted: #6b7280;
+        --primary: #2563eb;
+        --primary-dark: #1d4ed8;
+        --green: #16a34a;
+        --red: #dc2626;
+        --amber: #d97706;
+        --purple: #7c3aed;
+        --border: #e5e7eb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: 'Segoe UI', system-ui, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .app {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      header {
+        background: linear-gradient(135deg, #1e3a8a, #2563eb);
+        color: #fff;
+        border-radius: 12px;
+        padding: 16px 20px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      }
+      header h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+      }
+      header .sub {
+        font-size: 13px;
+        opacity: 0.9;
+        margin-top: 4px;
+      }
+      .timer {
+        font-size: 28px;
+        font-weight: 800;
+        background: rgba(255, 255, 255, 0.15);
+        padding: 8px 18px;
+        border-radius: 10px;
+        min-width: 120px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .timer.danger {
+        background: #dc2626;
+        animation: pulse 1s infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.7;
+        }
+      }
+      .info {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        font-size: 13px;
+        margin-top: 12px;
+      }
+      .info span {
+        background: #fff;
+        border: 1px solid var(--border);
+        padding: 4px 10px;
+        border-radius: 6px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 1fr 320px;
+        gap: 16px;
+        margin-top: 16px;
+      }
+      @media (max-width: 900px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+      }
+      .card {
+        background: var(--card);
+        border-radius: 12px;
+        padding: 20px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        border: 1px solid var(--border);
+      }
+      .qhead {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      }
+      .qno {
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--primary);
+      }
+      .section-tag {
+        font-size: 12px;
+        font-weight: 600;
+        background: #eaf0ff;
+        color: var(--primary-dark);
+        padding: 3px 10px;
+        border-radius: 999px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .qtext {
+        font-size: 16px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        margin-bottom: 14px;
+      }
+      .qimages {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .qimages img {
+        max-width: 100%;
+        max-height: 360px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: #fff;
+      }
+      .options {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .option {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px;
+        border: 2px solid var(--border);
+        border-radius: 10px;
+        cursor: pointer;
+        transition: 0.15s;
+      }
+      .option:hover {
+        border-color: var(--primary);
+        background: #f0f5ff;
+      }
+      .option.selected {
+        border-color: var(--primary);
+        background: #eaf0ff;
+      }
+      .option input {
+        margin-top: 3px;
+      }
+      .option img {
+        max-width: 180px;
+        max-height: 140px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: #fff;
+      }
+      .opt-text {
+        flex: 1;
+        line-height: 1.5;
+      }
+      .opt-key {
+        font-weight: 700;
+        color: var(--primary);
+        min-width: 28px;
+      }
+      .nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 16px;
+      }
+      .btn {
+        padding: 10px 16px;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: 0.15s;
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: #fff;
+      }
+      .btn-primary:hover {
+        background: var(--primary-dark);
+      }
+      .btn-secondary {
+        background: #e5e7eb;
+        color: #1f2937;
+      }
+      .btn-secondary:hover {
+        background: #d1d5db;
+      }
+      .btn-danger {
+        background: var(--red);
+        color: #fff;
+      }
+      .btn-success {
+        background: var(--green);
+        color: #fff;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .btn-block {
+        width: 100%;
+      }
+      .palette h3 {
+        margin: 0 0 10px;
+        font-size: 16px;
+      }
+      .palette h4 {
+        margin: 12px 0 6px;
+        font-size: 13px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .palette-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 6px;
+      }
+      .pbtn {
+        aspect-ratio: 1;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: #fff;
+        font-weight: 600;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      .pbtn.current {
+        outline: 2px solid var(--primary);
+        outline-offset: 1px;
+      }
+      .pbtn.answered {
+        background: var(--green);
+        color: #fff;
+        border-color: var(--green);
+      }
+      .pbtn.marked {
+        background: var(--purple);
+        color: #fff;
+        border-color: var(--purple);
+      }
+      .pbtn.answered.marked {
+        background: linear-gradient(135deg, var(--green), var(--purple));
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+        font-size: 12px;
+      }
+      .legend span {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        display: inline-block;
+      }
+      .start h2 {
+        margin: 0 0 8px;
+      }
+      .start p {
+        line-height: 1.6;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 12px 0;
+        font-size: 14px;
+      }
+      th,
+      td {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+      }
+      th {
+        background: #f9fafb;
+        font-weight: 600;
+      }
+      td.num,
+      th.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .rules {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        border-radius: 8px;
+        padding: 12px 14px;
+        font-size: 14px;
+        line-height: 1.6;
+      }
+      .result-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 12px;
+        margin: 16px 0;
+      }
+      .stat {
+        background: #f9fafb;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px;
+        text-align: center;
+      }
+      .stat .val {
+        font-size: 26px;
+        font-weight: 800;
+        color: var(--primary);
+      }
+      .stat .lbl {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      .score-big {
+        font-size: 42px;
+        font-weight: 900;
+        color: var(--green);
+        text-align: center;
+        margin: 8px 0;
+      }
+      .review {
+        margin-top: 24px;
+      }
+      .review-item {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px;
+        margin-bottom: 16px;
+        background: #fff;
+      }
+      .review-item h4 {
+        margin: 0 0 8px;
+        color: var(--primary);
+        font-size: 15px;
+        white-space: pre-wrap;
+      }
+      .review-meta {
+        font-size: 13px;
+        margin-bottom: 8px;
+      }
+      .ok {
+        color: var(--green);
+        font-weight: 700;
+      }
+      .bad {
+        color: var(--red);
+        font-weight: 700;
+      }
+      .review-images img {
+        max-width: 260px;
+        max-height: 200px;
+        margin: 4px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
+      .review-opt {
+        padding: 6px 10px;
+        border-radius: 6px;
+        margin: 4px 0;
+      }
+      .review-opt.correct {
+        background: #dcfce7;
+      }
+      .review-opt.user {
+        outline: 2px solid var(--primary);
+      }
+      .review-opt img {
+        max-width: 120px;
+        max-height: 90px;
+        vertical-align: middle;
+        margin-left: 8px;
+      }
+      .expl {
+        margin-top: 10px;
+        padding: 10px;
+        background: #f0f9ff;
+        border-left: 4px solid var(--primary);
+        border-radius: 6px;
+        font-size: 14px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+      }
+      footer {
+        margin-top: 24px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .hidden {
+        display: none !important;
+      }
+      @media print {
+        .btn,
+        .palette,
+        .nav,
+        header {
+          display: none !important;
+        }
+        .layout {
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div>
+          <h1 id="hTitle">__TITLE__</h1>
+          <div class="sub" id="hSub"></div>
+        </div>
+        <div class="timer" id="timer">--:--</div>
+      </header>
+
+      <!-- Start screen -->
+      <section class="card start" id="startScreen">
+        <h2 id="startTitle"></h2>
+        <p id="startDesc"></p>
+        <table>
+          <thead>
+            <tr>
+              <th>Section</th>
+              <th>Questions</th>
+              <th>Max marks</th>
+            </tr>
+          </thead>
+          <tbody id="sectionRows"></tbody>
+        </table>
+        <div class="rules">
+          <strong>Marking:</strong> +1 for each correct answer, &minus;0.25 for each wrong answer, 0
+          for unattempted.<br />
+          <strong>Time:</strong> __DURATION_TEXT__. The test submits automatically when time runs
+          out.<br />
+          <strong>Progress:</strong> answers are kept only while this page stays open. Do not reload
+          during the test.
+        </div>
+        <div class="nav">
+          <button class="btn btn-primary" id="startBtn">Start Test</button>
+        </div>
+      </section>
+
+      <!-- Exam screen -->
+      <div id="examScreen" class="hidden">
+        <div class="info">
+          <span id="progressInfo"></span>
+          <span id="attemptInfo"></span>
+          <span id="markedInfo"></span>
+        </div>
+
+        <div class="layout">
+          <div class="card" id="questionCard">
+            <div class="qhead">
+              <div class="qno" id="qno"></div>
+              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+                <span class="section-tag" id="sectionTag"></span>
+                <span class="muted" id="qstatus"></span>
+              </div>
+            </div>
+            <div class="qtext" id="qtext"></div>
+            <div class="qimages" id="qimages"></div>
+            <div class="options" id="options"></div>
+            <div class="nav">
+              <button class="btn btn-secondary" id="prevBtn">Previous</button>
+              <button class="btn btn-secondary" id="clearBtn">Clear Response</button>
+              <button class="btn btn-secondary" id="markBtn">Mark for Review &amp; Next</button>
+              <button class="btn btn-primary" id="nextBtn">Save &amp; Next</button>
+              <button class="btn btn-danger" id="submitBtn" style="margin-left: auto">
+                Submit Test
+              </button>
+            </div>
+          </div>
+
+          <aside class="card palette">
+            <h3>Question Palette</h3>
+            <div id="palette"></div>
+            <div class="legend">
+              <span
+                ><span class="dot" style="background: #fff; border: 1px solid #e5e7eb"></span>Not
+                Answered</span
+              >
+              <span><span class="dot" style="background: #16a34a"></span>Answered</span>
+              <span><span class="dot" style="background: #7c3aed"></span>Marked</span>
+            </div>
+            <div style="margin-top: 14px">
+              <button class="btn btn-success btn-block" id="submitBtn2">Submit Test</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- Result -->
+      <section class="card result hidden" id="resultCard">
+        <h2 style="margin: 0 0 8px">Test Result</h2>
+        <div class="score-big" id="scoreBig">0.00</div>
+        <div
+          style="text-align: center; color: var(--muted); margin-bottom: 12px"
+          id="scoreMax"
+        ></div>
+        <div class="result-grid">
+          <div class="stat">
+            <div class="val" id="correctStat">0</div>
+            <div class="lbl">Correct (+1)</div>
+          </div>
+          <div class="stat">
+            <div class="val" id="wrongStat">0</div>
+            <div class="lbl">Wrong (&minus;0.25)</div>
+          </div>
+          <div class="stat">
+            <div class="val" id="unansStat">0</div>
+            <div class="lbl">Unattempted (0)</div>
+          </div>
+          <div class="stat">
+            <div class="val" id="percStat">0%</div>
+            <div class="lbl">Percentage</div>
+          </div>
+          <div class="stat">
+            <div class="val" id="timeStat">0:00</div>
+            <div class="lbl">Time Used</div>
+          </div>
+        </div>
+        <h3>Section-wise performance</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Section</th>
+              <th class="num">Attempted</th>
+              <th class="num">Correct</th>
+              <th class="num">Wrong</th>
+              <th class="num">Score</th>
+              <th class="num">Max</th>
+            </tr>
+          </thead>
+          <tbody id="sectionResults"></tbody>
+        </table>
+        <div
+          style="
+            text-align: center;
+            margin-top: 12px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+          "
+        >
+          <button class="btn btn-primary" id="reviewBtn">Show / Hide Detailed Solutions</button>
+          <button class="btn btn-secondary" id="restartBtn">Take Another Test</button>
+        </div>
+        <div class="review hidden" id="reviewSection"></div>
+      </section>
+
+      <footer>__FOOTER__</footer>
+    </div>
+
+    <script>
+      const CONFIG = __CONFIG_JSON__;
+
+      (function () {
+        'use strict';
+
+        const QUESTIONS = CONFIG.questions;
+        const N = QUESTIONS.length;
+        const NEG = CONFIG.negative;
+        const TOTAL_TIME = Math.round(CONFIG.durationMin * 60);
+
+        // Map each question index to its section index.
+        const secOf = new Array(N);
+        CONFIG.sections.forEach((s, si) => {
+          for (let i = s.start; i <= s.end; i++) secOf[i] = si;
+        });
+
+        const state = {
+          cur: 0,
+          answers: new Array(N).fill(null),
+          marked: new Array(N).fill(false),
+          submitted: false,
+          endAt: 0,
+          timeUsed: 0,
+          timerId: null,
+        };
+
+        const $ = (id) => document.getElementById(id);
+
+        function el(tag, cls, text) {
+          const e = document.createElement(tag);
+          if (cls) e.className = cls;
+          if (text !== undefined) e.textContent = text;
+          return e;
+        }
+
+        function fmtTime(s) {
+          s = Math.max(0, Math.floor(s));
+          const m = Math.floor(s / 60);
+          const sec = s % 60;
+          return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+        }
+
+        function fmtScore(v) {
+          return (Math.round(v * 100) / 100).toFixed(2);
+        }
+
+        // ---------- Header / start screen ----------
+        $('hTitle').textContent = CONFIG.title;
+        $('hSub').textContent = CONFIG.subtitle;
+        $('startTitle').textContent = CONFIG.title;
+        $('startDesc').textContent = CONFIG.description;
+        $('timer').textContent = fmtTime(TOTAL_TIME);
+
+        const rows = $('sectionRows');
+        CONFIG.sections.forEach((s) => {
+          const tr = el('tr');
+          tr.appendChild(el('td', '', s.name));
+          tr.appendChild(el('td', 'num', String(s.end - s.start + 1)));
+          tr.appendChild(el('td', 'num', String(s.end - s.start + 1)));
+          rows.appendChild(tr);
+        });
+        const totalTr = el('tr');
+        totalTr.appendChild(el('th', '', 'Total'));
+        totalTr.appendChild(el('th', 'num', String(N)));
+        totalTr.appendChild(el('th', 'num', String(N)));
+        rows.appendChild(totalTr);
+
+        // ---------- Palette (built once, grouped by section) ----------
+        const palBtns = [];
+        const palette = $('palette');
+        CONFIG.sections.forEach((s, si) => {
+          palette.appendChild(el('h4', '', s.name));
+          const grid = el('div', 'palette-grid');
+          for (let i = s.start; i <= s.end; i++) {
+            const b = el('button', 'pbtn', String(QUESTIONS[i].id));
+            b.type = 'button';
+            b.addEventListener('click', () => {
+              if (!state.submitted) {
+                state.cur = i;
+                renderQuestion();
+              }
+            });
+            palBtns[i] = b;
+            grid.appendChild(b);
+          }
+          palette.appendChild(grid);
+        });
+
+        function renderPalette() {
+          for (let i = 0; i < N; i++) {
+            const b = palBtns[i];
+            b.className = 'pbtn';
+            if (i === state.cur) b.classList.add('current');
+            if (state.answers[i] !== null) b.classList.add('answered');
+            if (state.marked[i]) b.classList.add('marked');
+          }
+        }
+
+        function updateInfo() {
+          const attempted = state.answers.filter((a) => a !== null).length;
+          const markedCount = state.marked.filter(Boolean).length;
+          $('progressInfo').textContent = 'Question ' + (state.cur + 1) + ' of ' + N;
+          $('attemptInfo').textContent = 'Attempted: ' + attempted;
+          $('markedInfo').textContent = 'Marked: ' + markedCount;
+        }
+
+        // ---------- Question view ----------
+        function renderQuestion() {
+          const i = state.cur;
+          const q = QUESTIONS[i];
+          const sec = CONFIG.sections[secOf[i]];
+
+          $('qno').textContent = 'Q' + q.id;
+          $('sectionTag').textContent = sec.name;
+          const sel = state.answers[i];
+          $('qstatus').textContent =
+            sel !== null ? 'Answered' : state.marked[i] ? 'Marked for Review' : 'Not Answered';
+          $('qtext').textContent = q.question;
+
+          const qimg = $('qimages');
+          qimg.innerHTML = '';
+          (q.qImages || []).forEach((src) => {
+            const im = document.createElement('img');
+            im.src = src;
+            im.alt = 'Question figure';
+            qimg.appendChild(im);
+          });
+
+          const opts = $('options');
+          opts.innerHTML = '';
+          q.options.forEach((opt, idx) => {
+            const label = el('label', 'option');
+            if (sel === opt.key) label.classList.add('selected');
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'qopt';
+            radio.value = opt.key;
+            radio.checked = sel === opt.key;
+            radio.disabled = state.submitted;
+            radio.addEventListener('change', () => {
+              state.answers[i] = opt.key;
+              renderQuestion();
+            });
+            label.appendChild(radio);
+            label.appendChild(el('span', 'opt-key', '(' + opt.key + ')'));
+            if (q.optImages && q.optImages[idx]) {
+              const im = document.createElement('img');
+              im.src = q.optImages[idx];
+              im.alt = 'Option ' + opt.key;
+              label.appendChild(im);
+            }
+            label.appendChild(el('span', 'opt-text', opt.text));
+            opts.appendChild(label);
+          });
+
+          $('prevBtn').disabled = i === 0 || state.submitted;
+          $('nextBtn').disabled = i === N - 1 || state.submitted;
+          $('clearBtn').disabled = state.submitted;
+          $('markBtn').disabled = state.submitted;
+          renderPalette();
+          updateInfo();
+        }
+
+        function go(i) {
+          if (state.submitted) return;
+          state.cur = Math.max(0, Math.min(N - 1, i));
+          renderQuestion();
+        }
+
+        $('prevBtn').addEventListener('click', () => go(state.cur - 1));
+        $('nextBtn').addEventListener('click', () => go(state.cur + 1));
+        $('clearBtn').addEventListener('click', () => {
+          if (state.submitted) return;
+          state.answers[state.cur] = null;
+          state.marked[state.cur] = false;
+          renderQuestion();
+        });
+        $('markBtn').addEventListener('click', () => {
+          if (state.submitted) return;
+          state.marked[state.cur] = true;
+          go(state.cur + 1);
+        });
+
+        // ---------- Timer (wall-clock based, so background tabs do not drift) ----------
+        function tick() {
+          const left = Math.ceil((state.endAt - Date.now()) / 1000);
+          const timerEl = $('timer');
+          timerEl.textContent = fmtTime(left);
+          timerEl.classList.toggle('danger', left <= 300);
+          state.timeUsed = TOTAL_TIME - Math.max(0, left);
+          if (left <= 0) {
+            clearInterval(state.timerId);
+            submitExam(true);
+          }
+        }
+
+        function startTest() {
+          $('startScreen').classList.add('hidden');
+          $('examScreen').classList.remove('hidden');
+          state.endAt = Date.now() + TOTAL_TIME * 1000;
+          tick();
+          state.timerId = setInterval(tick, 1000);
+          renderQuestion();
+        }
+
+        // ---------- Submit & scoring ----------
+        function submitExam(isAuto) {
+          if (state.submitted) return;
+          if (!isAuto) {
+            const attempted = state.answers.filter((a) => a !== null).length;
+            const ok = window.confirm(
+              'Submit test now?\n\nAttempted: ' +
+                attempted +
+                ' / ' +
+                N +
+                '\nUnattempted: ' +
+                (N - attempted),
+            );
+            if (!ok) return;
+          }
+          state.submitted = true;
+          clearInterval(state.timerId);
+          tick();
+          if (isAuto) state.timeUsed = TOTAL_TIME;
+          showResults();
+        }
+
+        function computeSections() {
+          return CONFIG.sections.map((s) => {
+            const r = { name: s.name, max: 0, attempted: 0, correct: 0, wrong: 0, score: 0 };
+            for (let i = s.start; i <= s.end; i++) {
+              r.max += 1;
+              const sel = state.answers[i];
+              if (sel === null) continue;
+              r.attempted += 1;
+              if (sel === QUESTIONS[i].answer) r.correct += 1;
+              else r.wrong += 1;
+            }
+            r.score = r.correct - r.wrong * NEG;
+            return r;
+          });
+        }
+
+        function showResults() {
+          $('examScreen').classList.add('hidden');
+          const secs = computeSections();
+          const tot = secs.reduce(
+            (a, s) => {
+              a.correct += s.correct;
+              a.wrong += s.wrong;
+              a.score += s.score;
+              a.attempted += s.attempted;
+              a.max += s.max;
+              return a;
+            },
+            { correct: 0, wrong: 0, score: 0, attempted: 0, max: 0 },
+          );
+          const unans = N - tot.attempted;
+
+          $('scoreBig').textContent = fmtScore(tot.score);
+          $('scoreMax').textContent = 'out of ' + N + ' marks';
+          $('correctStat').textContent = String(tot.correct);
+          $('wrongStat').textContent = String(tot.wrong);
+          $('unansStat').textContent = String(unans);
+          $('percStat').textContent = fmtScore((tot.score / N) * 100) + '%';
+          $('timeStat').textContent = fmtTime(state.timeUsed);
+
+          const body = $('sectionResults');
+          body.innerHTML = '';
+          secs.forEach((s) => {
+            const tr = el('tr');
+            tr.appendChild(el('td', '', s.name));
+            tr.appendChild(el('td', 'num', String(s.attempted)));
+            tr.appendChild(el('td', 'num', String(s.correct)));
+            tr.appendChild(el('td', 'num', String(s.wrong)));
+            tr.appendChild(el('td', 'num', fmtScore(s.score)));
+            tr.appendChild(el('td', 'num', String(s.max)));
+            body.appendChild(tr);
+          });
+
+          $('resultCard').classList.remove('hidden');
+          buildReview();
+          $('resultCard').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // ---------- Review ----------
+        function buildReview() {
+          const r = $('reviewSection');
+          r.innerHTML = '';
+          r.appendChild(el('h3', '', 'Detailed Solutions'));
+          QUESTIONS.forEach((q, i) => {
+            const item = el('div', 'review-item');
+            item.appendChild(el('h4', '', 'Q' + q.id + '. ' + q.question));
+            const sel = state.answers[i];
+            const meta = el('div', 'review-meta');
+            meta.appendChild(
+              document.createTextNode(
+                'Section: ' + CONFIG.sections[secOf[i]].name + ' \u00a0|\u00a0 Your answer: ',
+              ),
+            );
+            meta.appendChild(el('strong', '', sel ? sel.toUpperCase() : 'Not Attempted'));
+            meta.appendChild(document.createTextNode(' \u00a0|\u00a0 Correct answer: '));
+            meta.appendChild(el('strong', '', q.answer.toUpperCase()));
+            meta.appendChild(document.createTextNode(' \u00a0|\u00a0 '));
+            if (sel === null) meta.appendChild(el('span', 'muted', 'Unattempted'));
+            else if (sel === q.answer) meta.appendChild(el('span', 'ok', 'Correct'));
+            else meta.appendChild(el('span', 'bad', 'Wrong'));
+            item.appendChild(meta);
+
+            if (q.qImages && q.qImages.length) {
+              const dimg = el('div', 'review-images');
+              q.qImages.forEach((src) => {
+                const im = document.createElement('img');
+                im.src = src;
+                im.alt = 'Question figure';
+                dimg.appendChild(im);
+              });
+              item.appendChild(dimg);
+            }
+
+            q.options.forEach((opt, idx) => {
+              const row = el('div', 'review-opt', '(' + opt.key + ') ' + opt.text);
+              if (opt.key === q.answer) row.classList.add('correct');
+              if (sel === opt.key) row.classList.add('user');
+              if (q.optImages && q.optImages[idx]) {
+                const im = document.createElement('img');
+                im.src = q.optImages[idx];
+                im.alt = 'Option ' + opt.key;
+                row.appendChild(im);
+              }
+              item.appendChild(row);
+            });
+
+            item.appendChild(el('div', 'expl', 'Explanation: ' + (q.explanation || '')));
+            r.appendChild(item);
+          });
+        }
+
+        // ---------- Wiring ----------
+        $('startBtn').addEventListener('click', startTest);
+        $('submitBtn').addEventListener('click', () => submitExam(false));
+        $('submitBtn2').addEventListener('click', () => submitExam(false));
+        $('reviewBtn').addEventListener('click', () => {
+          $('reviewSection').classList.toggle('hidden');
+        });
+        $('restartBtn').addEventListener('click', () => window.location.reload());
+
+        window.addEventListener('beforeunload', (e) => {
+          if (state.timerId && !state.submitted) {
+            e.preventDefault();
+            e.returnValue = '';
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
