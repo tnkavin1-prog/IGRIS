@@ -111,6 +111,7 @@ describe('Benchmark F: Resource + disk validation', () => {
   it('keeps packaged data off the C: drive', () => {
     const start = Date.now();
     const root = pickDataRoot({
+      env: {},
       packaged: true,
       repoRoot: 'E:\\Gemetron',
       execPath: 'E:\\Gemetron\\release\\Gemetron.exe',

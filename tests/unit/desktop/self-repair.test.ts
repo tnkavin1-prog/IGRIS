@@ -137,7 +137,7 @@ describe('IGRIS Autonomous Self-Repair Engine', () => {
           '--root',
           activeRoot,
         ],
-        { cwd: 'E:\\IGRIS', encoding: 'utf8' },
+        { cwd: process.cwd(), encoding: 'utf8' },
       );
       expect(JSON.parse(cliOut).ok).toBe(true);
 

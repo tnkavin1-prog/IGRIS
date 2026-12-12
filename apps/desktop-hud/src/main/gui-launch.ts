@@ -17,7 +17,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { isAbsolute, dirname } from 'node:path';
+import { win32 } from 'node:path';
 import { logger } from './errors.js';
 
 export interface GuiLaunchOptions {
@@ -64,7 +64,8 @@ export function buildGuiLaunchScript(
   args: string[] = [],
   workingDirectory?: string,
 ): string {
-  const directory = workingDirectory ?? (isAbsolute(executable) ? dirname(executable) : undefined);
+  const directory =
+    workingDirectory ?? (win32.isAbsolute(executable) ? win32.dirname(executable) : undefined);
   const argumentLine = args.map(quoteWindowsArgument).join(' ');
   const argumentList = argumentLine ? ` -ArgumentList ${quotePowerShellLiteral(argumentLine)}` : '';
   const workingDirectoryArg = directory

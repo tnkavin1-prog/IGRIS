@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock('node:child_process', () => ({ spawn }));
 import { WakeWordService } from '../../../apps/desktop-hud/src/main/wake-word.js';
@@ -14,7 +14,12 @@ function child() {
   process.kill = vi.fn();
   return process;
 }
-beforeEach(() => spawn.mockReset());
+beforeEach(() => {
+  spawn.mockReset();
+  // Exercise the Windows adapter with a mocked recognizer on every host.
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }));
+});
+afterEach(() => vi.unstubAllGlobals());
 describe('WakeWordService', () => {
   it('is opt-in and decodes split notifications', async () => {
     const process = child();

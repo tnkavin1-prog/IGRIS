@@ -29,7 +29,7 @@ describe('application adapters', () => {
     });
   });
   it('requires an independent foreground readback with the same PID and HWND', async () => {
-    const manager = new AppManagerService();
+    const manager = new AppManagerService({ mockMode: false });
     const target = {
       hwnd: 55,
       pid: 100,
