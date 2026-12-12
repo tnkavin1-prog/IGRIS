@@ -158,7 +158,7 @@ export class OpenCodeSkill implements ApplicationSkill {
       case 'dispatchTask': {
         const model = String(params.model || 'deepseek-v4.1-flash-free').trim();
         const prompt = String(params.prompt || '').trim();
-        const title = String(params.title || 'Gematron Task').trim();
+        const title = String(params.title || 'IGRIS Task').trim();
         if (!prompt) return { success: false, error: 'prompt is required.' };
 
         if (this.mockMode) {

@@ -117,7 +117,7 @@ const SKILLS: SpecialistSkill[] = [
     color: '#1f9cf0',
     category: 'Dev & Web',
     desc: 'Code by voice',
-    goal: 'Open VS Code in the Gematron workspace and show the current TypeScript errors.',
+    goal: 'Open VS Code in the IGRIS workspace and show the current TypeScript errors.',
   },
   {
     id: 'chrome',
@@ -135,7 +135,7 @@ const SKILLS: SpecialistSkill[] = [
     color: '#10b981',
     category: 'Dev & Web',
     desc: 'Autonomous context packing & code sync',
-    goal: 'Connect Kimi K3 in Arena to E:\\Gematron and upgrade active workspace files.',
+    goal: 'Connect Kimi K3 in Arena to E:\\IGRIS and upgrade active workspace files.',
   },
 ];
 

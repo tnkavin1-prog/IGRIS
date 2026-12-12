@@ -7,6 +7,7 @@
  *
  * The transcript is plain text; timestamps are requested but not guaranteed.
  */
+import { requireFreeTierProject } from './free-tier-verifier.js';
 import { readFile } from 'node:fs/promises';
 
 export interface TranscriptionResult {
@@ -47,6 +48,7 @@ export async function transcribeAudio(
 
   let response: Response;
   try {
+    await requireFreeTierProject(options.apiKey);
     response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': options.apiKey },

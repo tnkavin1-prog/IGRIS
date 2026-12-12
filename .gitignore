@@ -27,6 +27,8 @@ node_modules/
 # Build output
 dist/
 build/
+apps/desktop-hud/native/glass/bin/
+apps/desktop-hud/native/glass/obj/
 release/chrome-extension/
 release/*.zip
 release/SHA256SUMS.txt
@@ -74,6 +76,25 @@ docs/api/
 
 # Agent working directories (not part of core project)
 .agents/
+.vitest/
+.agent/*.json
+.agent/*.md
+.agent/current-affairs-revision/
+.agent/electron45-qualification/
+.agent/checkpoints/
+.agent/backups/
+.agent/diagnostics/
+.agent/test-reports/
+.agent/verification/
+.agent/recovery/
+.agent/tmp/
+.agent/worktrees/
+.agent/repair-runtime/
+.agent/repair-proposals/
+.agent/repair-builds/
+apps/desktop-hud/.repair-promotion.lock
+apps/desktop-hud/.repair-transaction-*/
+.tmp/
 
 # Vendored agent skills and their upstream checkout (third-party, MIT).
 .opencode/skills/

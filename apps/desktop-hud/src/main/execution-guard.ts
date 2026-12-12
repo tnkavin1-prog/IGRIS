@@ -29,6 +29,7 @@ const EXACTLY_ONCE_WINDOWS_MS: Record<string, number> = {
   open_blender: 10000,
   download_scene: 10000,
   autonomous_goal: 10000,
+  visual_goal: 10000,
   close_window: 3000,
   browser_close_tab: 3000,
   browser_duplicate_tab: 3000,
@@ -37,6 +38,11 @@ const EXACTLY_ONCE_WINDOWS_MS: Record<string, number> = {
 };
 
 const SERIALIZED_TOOLS = new Set([
+  'chrome_page_pointer',
+  'semantic_rename_google_doc',
+  'semantic_set_field',
+  'semantic_invoke',
+  'browser_semantic_action',
   'browser_click',
   'browser_fill_form',
   'browser_upload_files',

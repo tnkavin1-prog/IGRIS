@@ -215,7 +215,7 @@ export class JarvisMemoryStore {
           Array.isArray(parsed.taskRecipes) && parsed.taskRecipes.length > 0
             ? parsed.taskRecipes
             : [...DEFAULT_JARVIS_MEMORY.taskRecipes],
-        recentContext: Array.isArray(parsed.recentContext) ? parsed.recentContext : [],
+        recentContext: [], // conversation-derived context is session-only
       };
       this.memoryData = merged;
       return merged;
@@ -241,7 +241,7 @@ export class JarvisMemoryStore {
         mkdirSync(dir, { recursive: true });
       }
       this.memoryData.updatedAt = Date.now();
-      const serialized = JSON.stringify(this.memoryData, null, 2);
+      const serialized = JSON.stringify({ ...this.memoryData, recentContext: [] }, null, 2);
       const tmpPath = `${this.filePath}.tmp.${Date.now()}`;
       writeFileSync(tmpPath, serialized, 'utf8');
       try {
@@ -386,7 +386,7 @@ export class JarvisMemoryStore {
     if (this.memoryData.recentContext.length > 50) {
       this.memoryData.recentContext = this.memoryData.recentContext.slice(0, 50);
     }
-    this.save();
+    // Context is ephemeral; never write it to disk.
     return fullEntry;
   }
 

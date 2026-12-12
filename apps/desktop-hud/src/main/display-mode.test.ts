@@ -58,7 +58,11 @@ describe('anchoring', () => {
     });
   });
   it('clamps growth that would leave the display', () => {
-    const r = resizeAnchored({ x: 1850, y: 10, width: 74, height: 74 }, { width: 400, height: 600 }, AREA);
+    const r = resizeAnchored(
+      { x: 1850, y: 10, width: 74, height: 74 },
+      { width: 400, height: 600 },
+      AREA,
+    );
     expect(r.x + r.width).toBeLessThanOrEqual(AREA.width);
   });
 });

@@ -87,11 +87,8 @@ export function buildDefaultAdapterRegistry(
     },
     findWindow(windows) {
       return windows.find((w) => {
-        const title = w.title.toLowerCase();
-        const process = w.processName.toLowerCase();
-        if (options.processNames.some((name) => process.includes(name))) return true;
-        if (title.includes(options.targetApp.toLowerCase())) return true;
-        return options.aliases.some((alias) => title.includes(alias.toLowerCase()));
+        const process = w.processName.toLowerCase().replace(/\.exe$/, '');
+        return options.processNames.includes(process);
       });
     },
     async focus(window) {
@@ -197,7 +194,7 @@ export function buildDefaultAdapterRegistry(
           ok: res.success,
           appName: 'chrome',
           windowTitle: res.windowTitle ?? (res.success ? 'Google Chrome' : undefined),
-          verified: res.success,
+          verified: res.verified === true,
           error: res.error,
         };
       }
@@ -214,7 +211,11 @@ export function buildDefaultAdapterRegistry(
       return windows.find((w) => {
         const title = w.title.toLowerCase();
         const process = w.processName.toLowerCase();
-        return process.includes('chrome') && !title.includes('debug') && title.trim().length > 0;
+        return (
+          process.replace(/\.exe$/, '') === 'chrome' &&
+          !title.includes('debug') &&
+          title.trim().length > 0
+        );
       });
     },
     async focus(window) {

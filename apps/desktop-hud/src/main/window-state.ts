@@ -15,6 +15,8 @@ export interface WindowState {
   pinned: boolean;
   /** Console WINDOW size (gutter included). */
   consoleSize?: Size;
+  /** Full mode WINDOW size (gutter included) for Obsidian Glass. */
+  fullSize?: Size;
   /** Last position the USER dragged each mode to (window coordinates). */
   positions: Partial<Record<HudDisplayMode, SavedPoint>>;
 }
@@ -36,6 +38,10 @@ export function parseWindowState(raw: unknown): WindowState {
   const cs = o.consoleSize as Record<string, unknown> | undefined;
   if (cs && isNum(cs.width) && isNum(cs.height) && cs.width > 0 && cs.height > 0) {
     out.consoleSize = { width: cs.width, height: cs.height };
+  }
+  const fs = o.fullSize as Record<string, unknown> | undefined;
+  if (fs && isNum(fs.width) && isNum(fs.height) && fs.width > 0 && fs.height > 0) {
+    out.fullSize = { width: fs.width, height: fs.height };
   }
   const pos = o.positions as Record<string, unknown> | undefined;
   if (pos && typeof pos === 'object') {

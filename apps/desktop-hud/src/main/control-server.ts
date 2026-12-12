@@ -12,6 +12,7 @@ import {
 import { SCRIPTS_DIR, REPO_ROOT } from './runtime-paths.js';
 
 const CONTROL_ALLOW_HEADERS = 'Content-Type, Authorization, X-Gematron-Control-Token';
+const MAX_CONTROL_BODY_BYTES = 1024 * 1024;
 
 export interface ControlServerOptions {
   /** Shared-secret auth for native callers (extension uses origin allowlist). */
@@ -106,8 +107,8 @@ export class ControlServer {
             url.pathname === '/focus' ||
             url.pathname === '/kimi/dispatch';
 
-          // --- Identity: token (native) or first-party extension origin ---
-          if (requiresIdentity && !this.isAuthorized(req)) {
+          // The bundled extension may summon/focus, but agent dispatch requires a secret.
+          if (requiresIdentity && !this.isAuthorized(req, url.pathname === '/kimi/dispatch')) {
             this.reject(res, 401, 'Missing or invalid control token.', 'control:unauthorized', req);
             return;
           }
@@ -116,21 +117,9 @@ export class ControlServer {
           if (url.pathname === '/summon' || url.pathname === '/focus') {
             let prompt: string | undefined = url.searchParams.get('prompt') || undefined;
             if (req.method === 'POST') {
-              try {
-                const chunks: Buffer[] = [];
-                for await (const chunk of req) {
-                  chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-                }
-                const bodyStr = Buffer.concat(chunks).toString('utf-8');
-                if (bodyStr) {
-                  const parsed = JSON.parse(bodyStr);
-                  if (typeof parsed?.prompt === 'string') {
-                    prompt = parsed.prompt;
-                  }
-                }
-              } catch {
-                /* ignore parse errors */
-              }
+              const parsed = await this.readControlBody(req, res);
+              if (parsed === null) return;
+              if (typeof parsed.prompt === 'string') prompt = parsed.prompt;
             }
 
             const win = getWindow();
@@ -256,23 +245,15 @@ export class ControlServer {
 
           // --- Kimi K3 Arena Autonomous Dispatch endpoint ---
           if (url.pathname === '/kimi/dispatch' && req.method === 'POST') {
-            let body: any = {};
-            try {
-              const chunks: Buffer[] = [];
-              for await (const chunk of req) {
-                chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-              }
-              const bodyStr = Buffer.concat(chunks).toString('utf-8');
-              if (bodyStr.trim()) {
-                body = JSON.parse(bodyStr);
-              }
-            } catch {
-              /* ignore parse errors */
-            }
+            const body = await this.readControlBody(req, res);
+            if (body === null) return;
 
-            const prompt = body.prompt || url.searchParams.get('prompt') || '';
-            const files = Array.isArray(body.files) ? body.files : [];
-            const dryRun = Boolean(body.dryRun);
+            const prompt =
+              typeof body.prompt === 'string' ? body.prompt : url.searchParams.get('prompt') || '';
+            const files = Array.isArray(body.files)
+              ? body.files.filter((file): file is string => typeof file === 'string')
+              : [];
+            const dryRun = body.dryRun === true;
             const maxChars = typeof body.maxChars === 'number' ? body.maxChars : undefined;
 
             if (!prompt) {
@@ -357,7 +338,7 @@ export class ControlServer {
             `[ControlServer] Failed to bind on port ${this.port}:`,
             err.message,
             err.code === 'EADDRINUSE'
-              ? 'Another Gemetron instance is already serving the control API.'
+              ? 'Another IGRIS instance is already serving the control API.'
               : '',
           );
           resolve(false);
@@ -395,7 +376,56 @@ export class ControlServer {
     }
   }
 
-  private isAuthorized(req: IncomingMessage): boolean {
+  /** Bound decoded payloads before parsing or dispatching any application action. */
+  private async readControlBody(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<Record<string, unknown> | null> {
+    const tooLarge = () => {
+      if (!req.complete) res.setHeader('Connection', 'close');
+      this.reject(
+        res,
+        413,
+        'Control request body exceeds the byte limit.',
+        'control:body-too-large',
+        req,
+      );
+      req.resume();
+      return null;
+    };
+    // Discard a small, bounded excess so clients can receive a clean 413
+    // instead of a TCP reset while their request is still being uploaded.
+    const drainLimit = MAX_CONTROL_BODY_BYTES * 2;
+    if (Number(req.headers['content-length'] ?? 0) > drainLimit) return tooLarge();
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const deadline = setTimeout(() => req.destroy(), 10_000);
+    try {
+      for await (const value of req.iterator({ destroyOnReturn: false })) {
+        const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
+        total += chunk.length;
+        if (total > drainLimit) return tooLarge();
+        if (total <= MAX_CONTROL_BODY_BYTES) chunks.push(chunk);
+        else chunks.length = 0;
+      }
+      if (total > MAX_CONTROL_BODY_BYTES) return tooLarge();
+      const raw = Buffer.concat(chunks, total).toString('utf8').trim();
+      if (!raw) return {};
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        throw new Error('Expected a JSON object.');
+      return parsed as Record<string, unknown>;
+    } catch {
+      if (!res.headersSent && !res.destroyed) {
+        this.reject(res, 400, 'Invalid control request body.', 'control:invalid-body', req);
+      }
+      return null;
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
+  private isAuthorized(req: IncomingMessage, requireToken = false): boolean {
     const candidate = this.options.auth
       ? this.options.auth.extract(req.headers as Record<string, string | string[] | undefined>)
       : null;
@@ -404,7 +434,7 @@ export class ControlServer {
     }
     // First-party extension surface: a web page cannot present a
     // chrome-extension:// origin, so it doubles as an identity signal.
-    return classifyOrigin(req.headers.origin) === 'allow';
+    return !requireToken && classifyOrigin(req.headers.origin) === 'allow';
   }
 
   private reject(

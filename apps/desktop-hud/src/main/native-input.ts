@@ -45,6 +45,18 @@ export interface InputActionEvent {
   timestamp: number;
 }
 
+export interface SmoothClickOptions {
+  button?: 'left' | 'right' | 'middle';
+  double?: boolean;
+  scaleWithDpi?: boolean;
+  monitorId?: number;
+  skipHighlight?: boolean;
+  /** Total cursor travel time. Defaults to a distance-aware 280–900 ms. */
+  durationMs?: number;
+  /** Pause over the target before pressing. Defaults to 140 ms. */
+  hoverMs?: number;
+}
+
 export interface UIAutomationElementInfo {
   name: string;
   automationId: string;
@@ -294,6 +306,51 @@ export class NativeInputService extends EventEmitter {
   }
 
   /**
+   * Move the cursor like a person, pause over the target, then click.
+   *
+   * `mouseClick` teleports straight to the destination. That is fine for
+   * semantic/UIA actions, but it looks wrong in a visible computer-use loop and
+   * makes it harder to see what the agent is about to touch. This method
+   * animates first and only clicks after the cursor has arrived. If the smooth
+   * move fails, no click is delivered to an unknown position.
+   */
+  public async mouseClickSmooth(
+    x: number,
+    y: number,
+    options: SmoothClickOptions = {},
+  ): Promise<boolean> {
+    const coords = this.mapCoordinates(x, y, options);
+    const distance = Math.hypot(
+      coords.x - this.simulatedCursor.x,
+      coords.y - this.simulatedCursor.y,
+    );
+    const durationMs =
+      options.durationMs ?? Math.max(280, Math.min(900, Math.round(240 + distance * 0.35)));
+    const hoverMs = options.hoverMs ?? 140;
+
+    try {
+      const moved = await this.mouseMoveSmooth(coords.x, coords.y, durationMs, {
+        scaleWithDpi: false,
+      });
+      if (!moved) return false;
+    } catch (err) {
+      logger.warn('Smooth pointer move failed; click suppressed', { error: String(err) });
+      return false;
+    }
+
+    if (hoverMs > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, hoverMs));
+    }
+
+    return this.mouseClick(coords.x, coords.y, {
+      button: options.button,
+      double: options.double,
+      skipHighlight: options.skipHighlight,
+      scaleWithDpi: false,
+    });
+  }
+
+  /**
    * Drag mouse from (startX, startY) to (endX, endY) with optional DPI scaling
    */
   public async mouseDrag(
@@ -335,6 +392,41 @@ export class NativeInputService extends EventEmitter {
         ),
       );
     }
+  }
+
+  /**
+   * Move to the drag origin like a person, then perform the drag.
+   * Used by visible sessions so the cursor never teleports across the screen.
+   */
+  public async mouseDragSmooth(
+    startX: number,
+    startY: number,
+    endX: number,
+    endY: number,
+    options: SmoothClickOptions = {},
+  ): Promise<boolean> {
+    const start = this.mapCoordinates(startX, startY, options);
+    const end = this.mapCoordinates(endX, endY, options);
+    const distance = Math.hypot(start.x - this.simulatedCursor.x, start.y - this.simulatedCursor.y);
+    const durationMs =
+      options.durationMs ?? Math.max(280, Math.min(900, Math.round(240 + distance * 0.35)));
+    try {
+      const moved = await this.mouseMoveSmooth(start.x, start.y, durationMs, {
+        scaleWithDpi: false,
+      });
+      if (!moved) return false;
+    } catch (err) {
+      logger.warn('Smooth drag move failed; drag suppressed', { error: String(err) });
+      return false;
+    }
+    if ((options.hoverMs ?? 120) > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, options.hoverMs ?? 120));
+    }
+    const steps = Math.max(
+      10,
+      Math.min(60, Math.round(Math.hypot(end.x - start.x, end.y - start.y) / 12)),
+    );
+    return this.mouseDrag(start.x, start.y, end.x, end.y, steps, { scaleWithDpi: false });
   }
 
   /**

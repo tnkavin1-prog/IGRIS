@@ -1,4 +1,5 @@
 declare const sampleRate: number;
+declare const currentFrame: number;
 
 declare abstract class AudioWorkletProcessor {
   readonly port: MessagePort;
@@ -29,7 +30,7 @@ class HudCaptureProcessor extends AudioWorkletProcessor {
         const full = this.chunk;
         this.chunk = new Float32Array(this.size);
         this.filled = 0;
-        this.port.postMessage(full, [full.buffer]);
+        this.port.postMessage({ samples: full, endFrame: currentFrame + offset }, [full.buffer]);
       }
     }
     return true;

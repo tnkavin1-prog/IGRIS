@@ -38,7 +38,11 @@ class Cdp {
     });
     this.ws.addEventListener('message', (ev) => {
       let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
       if (msg.id && this.pending.has(msg.id)) {
         const { resolve, reject } = this.pending.get(msg.id);
         this.pending.delete(msg.id);
@@ -77,7 +81,11 @@ class Cdp {
     return r.result?.value;
   }
 
-  close() { try { this.ws.close(); } catch { } }
+  close() {
+    try {
+      this.ws.close();
+    } catch {}
+  }
 }
 
 // ------------------------------------------------------------------- helpers
@@ -235,7 +243,11 @@ async function waitForReply(cdp, { timeoutMs = 240000, quietMs = 4000 } = {}) {
         lastChange = Date.now();
       } else if (sawGenerating && Date.now() - lastChange > quietMs) {
         return { ok: true, limited: false };
-      } else if (!sawGenerating && Date.now() - started > 12000 && Date.now() - lastChange > quietMs) {
+      } else if (
+        !sawGenerating &&
+        Date.now() - started > 12000 &&
+        Date.now() - lastChange > quietMs
+      ) {
         // never saw a stop button; assume it finished quickly
         return { ok: true, limited: false, note: 'no-generating-observed' };
       }
@@ -265,17 +277,22 @@ async function main() {
         st.targetTitle = page.title;
         console.log(JSON.stringify(st, null, 2));
         process.exit(st.limitHit ? 3 : 0);
+        break;
       }
 
       case 'text': {
         const t = await cdp.eval(READ_TEXT);
         console.log(t);
         process.exit(0);
+        break;
       }
 
       case 'save': {
         const file = rest[0];
-        if (!file) { console.error('usage: save <file>'); process.exit(1); }
+        if (!file) {
+          console.error('usage: save <file>');
+          process.exit(1);
+        }
         const t = await cdp.eval(READ_TEXT);
         const fs = await import('node:fs/promises');
         const path = await import('node:path');
@@ -283,6 +300,7 @@ async function main() {
         await fs.writeFile(file, t, 'utf8');
         console.log(`saved=${file} chars=${t.length}`);
         process.exit(0);
+        break;
       }
 
       case 'eval': {
@@ -297,27 +315,40 @@ async function main() {
           waitMs = Number(rest[1] || 0);
           src = rest[2];
         }
-        if (!src) { console.error('usage: eval "<js>"'); process.exit(1); }
+        if (!src) {
+          console.error('usage: eval "<js>"');
+          process.exit(1);
+        }
         const r = await cdp.eval(src);
         if (waitMs) await sleep(waitMs);
         console.log(typeof r === 'string' ? r : JSON.stringify(r, null, 2));
         process.exit(0);
+        break;
       }
 
       case 'goto': {
         const url = rest[0];
-        if (!url) { console.error('usage: goto <url>'); process.exit(1); }
+        if (!url) {
+          console.error('usage: goto <url>');
+          process.exit(1);
+        }
         await cdp.send('Page.navigate', { url });
         await sleep(Number(rest[1] || 5000));
-        const st = await cdp.eval(`({ url: location.href, title: document.title, len: (document.body ? document.body.innerText.length : 0) })`);
+        const st = await cdp.eval(
+          `({ url: location.href, title: document.title, len: (document.body ? document.body.innerText.length : 0) })`,
+        );
         console.log(JSON.stringify(st, null, 2));
         process.exit(0);
+        break;
       }
 
       case 'click': {
         // Real (trusted) mouse click on the first element whose text matches.
         const text = rest[0];
-        if (!text) { console.error('usage: click "<text>"'); process.exit(1); }
+        if (!text) {
+          console.error('usage: click "<text>"');
+          process.exit(1);
+        }
         const rect = await cdp.eval(`(() => {
           const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim();
           const want = ${JSON.stringify(text)}.toLowerCase();
@@ -328,21 +359,33 @@ async function main() {
           const r = el.getBoundingClientRect();
           return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height, label: clean(el.textContent).slice(0, 50) };
         })()`);
-        if (!rect) { console.error(`error=not_found text=${text}`); process.exit(1); }
-        const send = (type) => cdp.send('Input.dispatchMouseEvent', {
-          type, x: rect.x, y: rect.y, button: 'left', clickCount: 1,
-        });
+        if (!rect) {
+          console.error(`error=not_found text=${text}`);
+          process.exit(1);
+        }
+        const send = (type) =>
+          cdp.send('Input.dispatchMouseEvent', {
+            type,
+            x: rect.x,
+            y: rect.y,
+            button: 'left',
+            clickCount: 1,
+          });
         await send('mousePressed');
         await sleep(60);
         await send('mouseReleased');
         console.log(`clicked=${rect.label} at ${Math.round(rect.x)},${Math.round(rect.y)}`);
         await sleep(Number(rest[1] || 2500));
         process.exit(0);
+        break;
       }
 
       case 'model': {
         const want = (rest[0] || '').toLowerCase();
-        if (!want) { console.error('usage: model <name>'); process.exit(1); }
+        if (!want) {
+          console.error('usage: model <name>');
+          process.exit(1);
+        }
         // Click the chip that shows the current model, then the option matching `want`.
         const r = await cdp.eval(`(async () => {
           const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim();
@@ -360,16 +403,23 @@ async function main() {
         })()`);
         console.log(JSON.stringify(r, null, 2));
         process.exit(r.ok ? 0 : 1);
+        break;
       }
 
       case 'send':
       case 'chat': {
         const prompt = rest[0];
-        if (!prompt) { console.error('usage: send "<prompt>"'); process.exit(1); }
+        if (!prompt) {
+          console.error('usage: send "<prompt>"');
+          process.exit(1);
+        }
         const outFile = command === 'chat' ? rest[1] : null;
 
         const typed = await cdp.eval(typeScript(prompt));
-        if (!typed?.ok) { console.error(`error=${typed?.why}`); process.exit(1); }
+        if (!typed?.ok) {
+          console.error(`error=${typed?.why}`);
+          process.exit(1);
+        }
         await sleep(400);
 
         const sent = await cdp.eval(SEND_SCRIPT);
@@ -385,7 +435,10 @@ async function main() {
           }
           process.exit(3);
         }
-        if (!res.ok) { console.error('error=reply_timeout'); process.exit(1); }
+        if (!res.ok) {
+          console.error('error=reply_timeout');
+          process.exit(1);
+        }
 
         const t = await cdp.eval(READ_TEXT);
         if (outFile) {
@@ -397,6 +450,7 @@ async function main() {
         }
         console.log('ok=1');
         process.exit(0);
+        break;
       }
 
       default:

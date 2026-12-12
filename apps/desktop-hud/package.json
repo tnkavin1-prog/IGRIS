@@ -13,8 +13,13 @@
     "dist": "node scripts/package.mjs"
   },
   "dependencies": {
+    "@echogarden/fvad-wasm": "0.2.0",
     "@gbl/shared": "*",
+    "@types/three": "0.187.0",
+    "@xmldom/xmldom": "0.8.15",
     "electron-updater": "^6.8.11",
+    "koffi": "^3.5.0",
+    "three": "0.187.0",
     "ws": "^8.22.1"
   },
   "devDependencies": {

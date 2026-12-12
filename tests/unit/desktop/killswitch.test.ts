@@ -23,6 +23,8 @@ describe('Emergency Autonomous Killswitch & Pause/Resume', () => {
     });
     vi.spyOn(cdpClient, 'navigate').mockResolvedValue({ ok: true, url: 'https://www.google.com' });
     vi.spyOn(cdpClient, 'readPage').mockResolvedValue({
+      tabId: 'tab_test_1',
+      controls: [],
       title: 'Google Search',
       url: 'https://www.google.com',
       text: 'Sample text excerpt',

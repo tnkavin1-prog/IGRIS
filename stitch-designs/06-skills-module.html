@@ -1,0 +1,708 @@
+<!doctype html>
+
+<html class="dark" lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Gematron — Skills Module</title>
+    <link href="https://fonts.googleapis.com" rel="preconnect" />
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Outfit:wght@300;400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;1,600;1,700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'surface-container-highest': '#39342f',
+              'primary-fixed': '#ffdcc5',
+              error: '#ffb4ab',
+              'outline-variant': '#53443a',
+              'secondary-container': '#60401b',
+              'surface-container-low': '#201b17',
+              'secondary-fixed': '#ffdcbb',
+              'surface-bright': '#3e3833',
+              'surface-container-high': '#2e2925',
+              'primary-container': '#e8975a',
+              outline: '#a08d81',
+              'inverse-on-surface': '#352f2b',
+              'tertiary-fixed': '#ffdbce',
+              'inverse-primary': '#8e4e17',
+              'surface-container-lowest': '#120d0a',
+              'secondary-fixed-dim': '#ecbe8e',
+              'on-tertiary-fixed-variant': '#783111',
+              'on-secondary-container': '#daad7e',
+              'surface-variant': '#39342f',
+              secondary: '#ecbe8e',
+              'on-background': '#ebe0da',
+              'primary-fixed-dim': '#ffb783',
+              'surface-container': '#241f1b',
+              'on-primary': '#4f2500',
+              'on-tertiary-container': '#6d2909',
+              'inverse-surface': '#ebe0da',
+              'on-error-container': '#ffdad6',
+              'on-secondary-fixed': '#2c1700',
+              'on-secondary': '#462a06',
+              'on-primary-container': '#643000',
+              surface: '#17130f',
+              'tertiary-fixed-dim': '#ffb599',
+              tertiary: '#ffb599',
+              'on-primary-fixed': '#301400',
+              'tertiary-container': '#f39069',
+              'on-secondary-fixed-variant': '#60401b',
+              primary: '#ffb783',
+              'on-surface': '#ebe0da',
+              'on-tertiary-fixed': '#370e00',
+              'error-container': '#93000a',
+              'surface-dim': '#17130f',
+              'surface-tint': '#ffb783',
+              'on-error': '#690005',
+              background: '#17130f',
+              'on-primary-fixed-variant': '#713700',
+              'on-tertiary': '#5a1c00',
+              'on-surface-variant': '#d8c2b5',
+            },
+            borderRadius: {
+              DEFAULT: '0.25rem',
+              lg: '0.5rem',
+              xl: '0.75rem',
+              full: '9999px',
+            },
+            spacing: {},
+            fontFamily: {
+              headline: ['Playfair Display'],
+              display: ['Playfair Display'],
+              body: ['Outfit'],
+              label: ['JetBrains Mono'],
+            },
+            fontSize: {},
+          },
+        },
+      };
+    </script>
+    <style>
+      .material-symbols-outlined {
+        font-variation-settings:
+          'FILL' 0,
+          'wght' 300,
+          'GRAD' 0,
+          'opsz' 20;
+      }
+
+      /* Ultra-Pro Obsidian Glass & Specular Hairlines */
+      .glass-shell {
+        background: linear-gradient(165deg, rgba(28, 19, 13, 0.88) 0%, rgba(13, 9, 6, 0.94) 100%);
+        backdrop-filter: blur(36px) saturate(145%);
+        -webkit-backdrop-filter: blur(36px) saturate(145%);
+        box-shadow:
+          0 30px 70px -12px rgba(0, 0, 0, 0.85),
+          0 0 0 1px rgba(232, 151, 90, 0.22),
+          inset 0 1px 0 0 rgba(255, 207, 158, 0.32);
+      }
+
+      .skill-card {
+        position: relative;
+        background: linear-gradient(180deg, rgba(36, 26, 18, 0.65) 0%, rgba(23, 19, 15, 0.72) 100%);
+        backdrop-filter: blur(28px) saturate(145%);
+        -webkit-backdrop-filter: blur(28px) saturate(145%);
+        box-shadow:
+          0 8px 20px -6px rgba(0, 0, 0, 0.5),
+          0 0 0 1px rgba(232, 151, 90, 0.16);
+        transition: all 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+
+      .skill-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 8%;
+        right: 8%;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(255, 207, 158, 0.48) 50%,
+          transparent 100%
+        );
+        pointer-events: none;
+      }
+
+      .skill-card:hover {
+        transform: translateY(-2px);
+        background: linear-gradient(180deg, rgba(46, 33, 23, 0.82) 0%, rgba(28, 21, 16, 0.85) 100%);
+        box-shadow:
+          0 12px 26px -6px rgba(0, 0, 0, 0.65),
+          0 0 0 1px rgba(232, 151, 90, 0.42),
+          0 0 18px -4px rgba(232, 151, 90, 0.2);
+      }
+
+      .skill-card:active {
+        transform: scale(0.97);
+      }
+
+      .copper-orb {
+        background: radial-gradient(
+          circle at 32% 28%,
+          #ffcf9e 0%,
+          #e8975a 38%,
+          #8e4e17 75%,
+          #301400 100%
+        );
+        box-shadow:
+          0 0 14px rgba(232, 151, 90, 0.55),
+          inset -2px -3px 6px rgba(13, 9, 6, 0.6),
+          inset 2px 2px 4px rgba(255, 207, 158, 0.8);
+      }
+
+      .copper-orb-mini {
+        background: radial-gradient(circle at 35% 30%, #ffcf9e 0%, #e8975a 45%, #713700 100%);
+        box-shadow: 0 0 12px rgba(232, 151, 90, 0.65);
+      }
+
+      .ambient-caustic {
+        background:
+          radial-gradient(circle at 75% 22%, rgba(232, 151, 90, 0.12) 0%, transparent 55%),
+          radial-gradient(circle at 20% 80%, rgba(255, 207, 158, 0.06) 0%, transparent 50%);
+      }
+
+      /* Custom subtle scrollbar */
+      .hud-scroll::-webkit-scrollbar {
+        width: 4px;
+      }
+      .hud-scroll::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .hud-scroll::-webkit-scrollbar-thumb {
+        background: rgba(232, 151, 90, 0.25);
+        border-radius: 9999px;
+      }
+      .hud-scroll::-webkit-scrollbar-thumb:hover {
+        background: rgba(232, 151, 90, 0.45);
+      }
+    </style>
+  </head>
+  <body
+    class="min-h-screen bg-surface-container-lowest text-on-surface font-body flex items-center justify-center p-4 selection:bg-primary-container selection:text-on-primary-container"
+  >
+    <!-- Centered 440x680 Floating Obsidian Glass HUD -->
+    <div
+      class="relative w-[440px] h-[680px] rounded-xl glass-shell overflow-hidden flex flex-col ambient-caustic"
+    >
+      <!-- TopNavBar (Shared Component) -->
+      <header
+        class="bg-surface-container-low/80 dark:bg-surface-container-low/80 backdrop-blur-2xl text-on-surface dark:text-on-surface docked full-width top rounded-t-xl shadow-lg flex justify-between items-center w-full px-3.5 py-2.5 shrink-0 z-20"
+      >
+        <!-- Left: Orb + Brand + Status + Model Pill -->
+        <div class="flex items-center gap-2 min-w-0">
+          <div
+            class="w-5 h-5 rounded-full copper-orb shrink-0"
+            title="Gematron 3D copper-pearl orb"
+          ></div>
+          <span
+            class="font-headline italic text-xl text-on-surface dark:text-on-surface font-bold tracking-tight leading-none"
+            >Gematron</span
+          >
+          <span
+            class="font-label text-[9px] tracking-widest uppercase px-1.5 py-0.5 rounded bg-surface-container-high/80 text-on-surface-variant border border-outline-variant/40"
+            >IDLE</span
+          >
+          <div
+            class="flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded-full bg-surface-container/90 border border-outline-variant/40"
+          >
+            <span class="font-label text-[9px] text-on-surface-variant tracking-tight"
+              >gemini-3.8-live</span
+            >
+            <span
+              class="font-label text-[8px] font-semibold tracking-wider px-1 py-0.2 rounded-full bg-primary-container/20 text-primary border border-primary-container/30"
+              >AGENT</span
+            >
+          </div>
+        </div>
+        <!-- Right: 6 Window Controls -->
+        <div class="flex items-center gap-0.5 shrink-0">
+          <button
+            aria-label="Microphone"
+            class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px] block" data-icon="mic">mic</span>
+          </button>
+          <button
+            aria-label="Waveform"
+            class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px] block" data-icon="graphic_eq"
+              >graphic_eq</span
+            >
+          </button>
+          <button
+            aria-label="Tune"
+            class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px] block" data-icon="tune">tune</span>
+          </button>
+          <button
+            aria-label="Pin"
+            class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px] block" data-icon="push_pin"
+              >push_pin</span
+            >
+          </button>
+          <button
+            aria-label="Minimize"
+            class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px] block" data-icon="minimize"
+              >minimize</span
+            >
+          </button>
+          <button
+            aria-label="Close"
+            class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-error active:scale-95 transition-all duration-200"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px] block" data-icon="close">close</span>
+          </button>
+        </div>
+      </header>
+      <!-- Sub-bar Telemetry & Mode Strip -->
+      <div
+        class="px-3.5 py-1.5 bg-surface-container-lowest/60 backdrop-blur-md flex items-center justify-between text-[10px] font-label text-on-surface-variant shrink-0 z-10 shadow-sm"
+      >
+        <div class="flex items-center gap-2.5">
+          <span class="flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
+            <span>Vision on demand</span>
+          </span>
+          <span class="text-outline-variant">·</span>
+          <span>Ask first</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <span class="text-outline">CPU 12% · RAM 44%</span>
+          <span
+            class="px-1.5 py-0.5 rounded bg-primary-container/15 text-primary font-semibold tracking-wider border border-primary-container/30"
+            >SKILLS</span
+          >
+        </div>
+      </div>
+      <!-- Main Body: Left 56px SideNavBar + Skills Module Panel -->
+      <div class="flex flex-1 min-h-0 overflow-hidden">
+        <!-- SideNavBar (56px / w-14 Icon Rail) -->
+        <aside
+          class="bg-surface-container-lowest/70 dark:bg-surface-container-lowest/70 backdrop-blur-2xl text-on-surface dark:text-on-surface docked left-0 w-14 rounded-bl-xl border-r border-outline-variant/30 dark:border-outline-variant/30 shadow-md flex flex-col items-center justify-between py-3 h-full shrink-0 z-10"
+        >
+          <nav aria-label="Primary" class="flex flex-col items-center gap-2 w-full px-1.5">
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Chat"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[19px]" data-icon="chat_bubble"
+                >chat_bubble</span
+              >
+              <span class="text-[9px] leading-none">Chat</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Voice"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[19px]" data-icon="mic">mic</span>
+              <span class="text-[9px] leading-none">Voice</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Code"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[19px]" data-icon="terminal"
+                >terminal</span
+              >
+              <span class="text-[9px] leading-none">Code</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Files"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[19px]" data-icon="folder_open"
+                >folder_open</span
+              >
+              <span class="text-[9px] leading-none">Files</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="History"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[19px]" data-icon="history">history</span>
+              <span class="text-[9px] leading-none">History</span>
+            </button>
+            <!-- Active Skills Tab in Luminous Copper Glass -->
+            <button
+              aria-current="page"
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-primary dark:text-primary font-bold bg-primary-container/20 border border-primary-container/40 shadow-[0_0_16px_rgba(232,151,90,0.28)] active:scale-95 transition-all duration-200"
+              title="Skills"
+              type="button"
+            >
+              <span
+                class="material-symbols-outlined text-[19px]"
+                data-icon="bolt"
+                data-weight="fill"
+                style="font-variation-settings: 'FILL' 1"
+                >bolt</span
+              >
+              <span class="text-[9px] leading-none">Skills</span>
+            </button>
+          </nav>
+          <!-- Footer Tab: Settings -->
+          <div class="w-full px-1.5">
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Settings"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[19px]" data-icon="settings"
+                >settings</span
+              >
+              <span class="text-[9px] leading-none">Settings</span>
+            </button>
+          </div>
+        </aside>
+        <!-- Skills Module Glass Panel -->
+        <main class="flex-1 flex flex-col min-w-0 px-3.5 pt-3 pb-2.5 overflow-hidden">
+          <!-- 1. Section Header & Frosted Search/Filter Bar -->
+          <div class="shrink-0 space-y-2.5 mb-3">
+            <div class="flex items-center justify-between">
+              <h1
+                class="font-label text-[10px] tracking-[0.14em] text-primary font-semibold uppercase"
+              >
+                SKILLS MODULE · NON-BLOCKING TOOLS
+              </h1>
+              <span class="font-label text-[9px] text-outline" id="skill-count">8 READY</span>
+            </div>
+            <div class="relative">
+              <span
+                class="material-symbols-outlined text-[15px] text-outline absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                data-icon="search"
+                >search</span
+              >
+              <input
+                class="w-full pl-8 pr-3 py-1.5 text-xs bg-surface-container-lowest/75 backdrop-blur-xl text-on-surface placeholder-outline rounded-lg border border-outline-variant/50 focus:outline-none focus:border-primary-container/70 focus:ring-1 focus:ring-primary-container/40 transition-all"
+                id="skill-filter"
+                placeholder="Filter skills or slash commands…"
+                type="text"
+              />
+            </div>
+          </div>
+          <!-- 2. 2-Column Bento Grid of 8 Ultra-Pro Frosted Glass Skill Cards -->
+          <div
+            class="grid grid-cols-2 gap-2.5 overflow-y-auto hud-scroll pr-0.5 flex-1 content-start"
+            id="skills-grid"
+          >
+            <!-- Card 1: SVG Studio -->
+            <button
+              class="skill-card rounded-xl p-2.5 text-left flex flex-col justify-between gap-2 group"
+              data-skill="SVG Studio"
+              type="button"
+            >
+              <div class="flex items-start justify-between w-full">
+                <div
+                  class="w-7 h-7 rounded-lg bg-surface-container-lowest/80 border border-primary-container/25 flex items-center justify-center text-primary group-hover:border-primary-container/50 transition-colors"
+                >
+                  <span class="material-symbols-outlined text-[17px]" data-icon="draw">draw</span>
+                </div>
+                <span
+                  class="font-label text-[8px] tracking-wider px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface-variant border border-outline-variant/40"
+                  >NON-BLOCKING</span
+                >
+              </div>
+              <div>
+                <div
+                  class="text-[13px] font-semibold text-on-surface leading-tight group-hover:text-primary-fixed transition-colors"
+                >
+                  SVG Studio
+                </div>
+                <div class="text-[11px] text-on-surface-variant/80 leading-snug mt-0.5">
+                  Generate polished vector graphics
+                </div>
+              </div>
+            </button>
+            <!-- Card 2: Aurora Scene -->
+            <button
+              class="skill-card rounded-xl p-2.5 text-left flex flex-col justify-between gap-2 group"
+              data-skill="Aurora Scene"
+              type="button"
+            >
+              <div class="flex items-start justify-between w-full">
+                <div
+                  class="w-7 h-7 rounded-lg bg-surface-container-lowest/80 border border-primary-container/25 flex items-center justify-center text-primary group-hover:border-primary-container/50 transition-colors"
+                >
+                  <span class="material-symbols-outlined text-[17px]" data-icon="landscape"
+                    >landscape</span
+                  >
+                </div>
+                <span
+                  class="font-label text-[8px] tracking-wider px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface-variant border border-outline-variant/40"
+                  >NON-BLOCKING</span
+                >
+              </div>
+              <div>
+                <div
+                  class="text-[13px] font-semibold text-on-surface leading-tight group-hover:text-primary-fixed transition-colors"
+                >
+                  Aurora Scene
+                </div>
+                <div class="text-[11px] text-on-surface-variant/80 leading-snug mt-0.5">
+                  Night mountain &amp; aurora SVG
+                </div>
+              </div>
+            </button>
+            <!-- Card 3: Explain Clipboard -->
+            <button
+              class="skill-card rounded-xl p-2.5 text-left flex flex-col justify-between gap-2 group"
+              data-skill="Explain Clipboard"
+              type="button"
+            >
+              <div class="flex items-start justify-between w-full">
+                <div
+                  class="w-7 h-7 rounded-lg bg-surface-container-lowest/80 border border-primary-container/25 flex items-center justify-center text-primary group-hover:border-primary-container/50 transition-colors"
+                >
+                  <span
+                    class="material-symbols-outlined text-[17px]"
+                    data-icon="content_paste_search"
+                    >content_paste_search</span
+                  >
+                </div>
+                <span
+                  class="font-label text-[8px] tracking-wider px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface-variant border border-outline-variant/40"
+                  >NON-BLOCKING</span
+                >
+              </div>
+              <div>
+                <div
+                  class="text-[13px] font-semibold text-on-surface leading-tight group-hover:text-primary-fixed transition-colors"
+                >
+                  Explain Clipboard
+                </div>
+                <div class="text-[11px] text-on-surface-variant/80 leading-snug mt-0.5">
+                  Analyze copied text instantly
+                </div>
+              </div>
+            </button>
+            <!-- Card 4: Summarize Screen (VISION) -->
+            <button
+              class="skill-card rounded-xl p-2.5 text-left flex flex-col justify-between gap-2 group"
+              data-skill="Summarize Screen"
+              type="button"
+            >
+              <div class="flex items-start justify-between w-full">
+                <div
+                  class="w-7 h-7 rounded-lg bg-surface-container-lowest/80 border border-primary-container/35 flex items-center justify-center text-primary group-hover:border-primary-container/60 transition-colors"
+                >
+                  <span class="material-symbols-outlined text-[17px]" data-icon="visibility"
+                    >visibility</span
+                  >
+                </div>
+                <span
+                  class="font-label text-[8px] tracking-wider px-1.5 py-0.5 rounded bg-primary-container/15 text-primary border border-primary-container/40"
+                  >VISION</span
+                >
+              </div>
+              <div>
+                <div
+                  class="text-[13px] font-semibold text-on-surface leading-tight group-hover:text-primary-fixed transition-colors"
+                >
+                  Summarize Screen
+                </div>
+                <div class="text-[11px] text-on-surface-variant/80 leading-snug mt-0.5">
+                  Live Vision JPEG digest
+                </div>
+              </div>
+            </button>
+            <!-- Card 5: System Report -->
+            <button
+              class="skill-card rounded-xl p-2.5 text-left flex flex-col justify-between gap-2 group"
+              data-skill="System Report"
+              type="button"
+            >
+              <div class="flex items-start justify-between w-full">
+                <div
+                  class="w-7 h-7 rounded-lg bg-surface-container-lowest/80 border border-primary-container/25 flex items-center justify-center text-primary group-hover:border-primary-container/50 transition-colors"
+                >
+                  <span class="material-symbols-outlined text-[17px]" data-icon="monitoring"
+                    >monitoring</span
+                  >
+                </div>
+                <span
+                  class="font-label text-[8px] tracking-wider px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface-variant border border-outline-variant/40"
+                  >NON-BLOCKING</span
+                >
+              </div>
+              <div>
+                <div
+                  class="text-[13px] font-semibold text-on-surface leading-tight group-hover:text-primary-fixed transition-colors"
+                >
+                  System Report
+                </div>
+                <div class="text-[11px] text-on-surface-variant/80 leading-snug mt-0.5">
+                  Full JARVIS-style diagnostics
+                </div>
+              </div>
+            </button>
+            <!-- Card 6: Draft Email -->
+            <button
+              class="skill-card rounded-xl p-2.5 text-left flex flex-col justify-between gap-2 group"
+              data-skill="Draft Email"
+              type="button"
+            >
+              <div class="flex items-start justify-between w-full">
+                <div
+                  class="w-7 h-7 rounded-lg bg-surface-container-lowest/80 border border-primary-container/25 flex items-center justify-center text-primary group-hover:border-primary-container/50 transition-colors"
+                >
+                  <span class="material-symbols-outlined text-[17px]" data-icon="mail">mail</span>
+                </div>
+                <span
+                  class="font-label text-[8px] tracking-wider px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface-variant border border-outline-variant/40"
+                  >NON-BLOCKING</span
+                >
+              </div>
+              <div>
+                <div
+                  class="text-[13px] font-semibold text-on-surface leading-tight group-hover:text-primary-fixed transition-colors"
+                >
+                  Draft Email
+                </div>
+                <div class="text-[11px] text-on-surface-variant/80 leading-snug mt-0.5">
+                  Executive status update writer
+                </div>
+              </div>
+            </button>
+            <!-- Card 7: Daily Brief -->
+            <button
+              class="skill-card rounded-xl p-2.5 text-left flex flex-col justify-between gap-2 group"
+              data-skill="Daily Brief"
+              type="button"
+            >
+              <div class="flex items-start justify-between w-full">
+                <div
+                  class="w-7 h-7 rounded-lg bg-surface-container-lowest/80 border border-primary-container/25 flex items-center justify-center text-primary group-hover:border-primary-container/50 transition-colors"
+                >
+                  <span class="material-symbols-outlined text-[17px]" data-icon="today">today</span>
+                </div>
+                <span
+                  class="font-label text-[8px] tracking-wider px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface-variant border border-outline-variant/40"
+                  >NON-BLOCKING</span
+                >
+              </div>
+              <div>
+                <div
+                  class="text-[13px] font-semibold text-on-surface leading-tight group-hover:text-primary-fixed transition-colors"
+                >
+                  Daily Brief
+                </div>
+                <div class="text-[11px] text-on-surface-variant/80 leading-snug mt-0.5">
+                  Priorities, schedule &amp; focus
+                </div>
+              </div>
+            </button>
+            <!-- Card 8: Explain Like Five -->
+            <button
+              class="skill-card rounded-xl p-2.5 text-left flex flex-col justify-between gap-2 group"
+              data-skill="Explain Like Five"
+              type="button"
+            >
+              <div class="flex items-start justify-between w-full">
+                <div
+                  class="w-7 h-7 rounded-lg bg-surface-container-lowest/80 border border-primary-container/25 flex items-center justify-center text-primary group-hover:border-primary-container/50 transition-colors"
+                >
+                  <span class="material-symbols-outlined text-[17px]" data-icon="lightbulb"
+                    >lightbulb</span
+                  >
+                </div>
+                <span
+                  class="font-label text-[8px] tracking-wider px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface-variant border border-outline-variant/40"
+                  >NON-BLOCKING</span
+                >
+              </div>
+              <div>
+                <div
+                  class="text-[13px] font-semibold text-on-surface leading-tight group-hover:text-primary-fixed transition-colors"
+                >
+                  Explain Like Five
+                </div>
+                <div class="text-[11px] text-on-surface-variant/80 leading-snug mt-0.5">
+                  Distill complex topics in 4 lines
+                </div>
+              </div>
+            </button>
+          </div>
+          <!-- 3. Bottom Footer Bar -->
+          <footer class="mt-2.5 pt-2 shrink-0">
+            <div
+              class="px-3 py-2 rounded-xl bg-surface-container-lowest/70 backdrop-blur-xl border border-outline-variant/40 flex items-center justify-between gap-2"
+            >
+              <span
+                class="font-label text-[9px] tracking-wider text-on-surface-variant truncate"
+                id="dispatch-hint"
+                >TAP ANY SKILL TO DISPATCH TO GEMINI 3.8 LIVE</span
+              >
+              <button
+                aria-label="Trigger Gemini 3.8 Live"
+                class="w-5 h-5 rounded-full copper-orb-mini shrink-0 hover:scale-110 active:scale-95 transition-transform"
+                type="button"
+              ></button>
+            </div>
+          </footer>
+        </main>
+      </div>
+    </div>
+    <script>
+      const filterInput = document.getElementById('skill-filter');
+      const skillCards = Array.from(document.querySelectorAll('#skills-grid [data-skill]'));
+      const skillCount = document.getElementById('skill-count');
+      const dispatchHint = document.getElementById('dispatch-hint');
+
+      filterInput.addEventListener('input', (e) => {
+        const query = e.target.value.trim().toLowerCase();
+        let visible = 0;
+        skillCards.forEach((card) => {
+          const text = card.textContent.toLowerCase();
+          const match = text.includes(query);
+          card.style.display = match ? 'flex' : 'none';
+          if (match) visible++;
+        });
+        skillCount.textContent = `${visible} READY`;
+      });
+
+      skillCards.forEach((card) => {
+        card.addEventListener('click', () => {
+          const name = card.getAttribute('data-skill');
+          dispatchHint.textContent = `DISPATCHING "${name.toUpperCase()}" → GEMINI 3.8 LIVE…`;
+          dispatchHint.classList.add('text-primary');
+          setTimeout(() => {
+            dispatchHint.textContent = 'TAP ANY SKILL TO DISPATCH TO GEMINI 3.8 LIVE';
+            dispatchHint.classList.remove('text-primary');
+          }, 2000);
+        });
+      });
+    </script>
+  </body>
+</html>

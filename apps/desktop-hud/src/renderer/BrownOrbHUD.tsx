@@ -61,7 +61,7 @@ export function BrownOrbHUD({
       <style>{BROWN_ORB_CSS}</style>
 
       <div className="brown-orb-header">
-        <span className="brown-orb-title">Gemetron</span>
+        <span className="brown-orb-title">IGRIS</span>
         <div className="brown-orb-header-actions">
           {onCollapseToBar && (
             <button
@@ -126,7 +126,7 @@ export function BrownOrbHUD({
           conversation.map((m) => (
             <div key={m.id} className={`brown-orb-line ${m.kind}`}>
               <span className="brown-orb-who">
-                {m.kind === 'user' ? 'You' : m.kind === 'assistant' ? 'Gemetron' : 'System'}
+                {m.kind === 'user' ? 'You' : m.kind === 'assistant' ? 'IGRIS' : 'System'}
               </span>
               <span className="brown-orb-msg">{m.text}</span>
             </div>

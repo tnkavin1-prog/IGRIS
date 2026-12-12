@@ -1,7 +1,8 @@
-import { spawn, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CHROME_PROFILE_DIR } from './runtime-paths.js';
+import { spawnGuiDetached } from './gui-launch.js';
 
 export class ChromeLauncher {
   private static readonly DEBUG_PORT = 9222;
@@ -81,19 +82,14 @@ export class ChromeLauncher {
     targetUrl: string,
   ): Promise<boolean> {
     mkdirSync(profileDir, { recursive: true });
-    const child = spawn(
-      exe,
-      [
-        `--remote-debugging-port=${ChromeLauncher.DEBUG_PORT}`,
-        `--user-data-dir=${profileDir}`,
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-session-crashed-bubble',
-        targetUrl,
-      ],
-      { detached: true, stdio: 'ignore' },
-    );
-    child.unref();
+    spawnGuiDetached(exe, [
+      `--remote-debugging-port=${ChromeLauncher.DEBUG_PORT}`,
+      `--user-data-dir=${profileDir}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-session-crashed-bubble',
+      targetUrl,
+    ]);
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 400));

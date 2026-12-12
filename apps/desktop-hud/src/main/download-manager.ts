@@ -14,7 +14,8 @@
  */
 
 import { createWriteStream, existsSync, mkdirSync, promises as fs } from 'node:fs';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import { URL } from 'node:url';
 import * as dns from 'node:dns/promises';
 import { DOWNLOADS_DIR } from './runtime-paths.js';
@@ -23,22 +24,23 @@ const DOWNLOAD_ROOT = DOWNLOADS_DIR;
 
 const MAX_ACTIVE_DOWNLOADS = 10;
 const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
+const MAX_HISTORY_ENTRIES = 100;
 const DEFAULT_TIMEOUT_MS = 300 * 1000; // 5 minutes
 
 // Private/reserved IP ranges per RFC 1918, RFC 5737, RFC 6598, etc.
 const PRIVATE_IP_PATTERNS = [
-  /^10\./,                              // 10.0.0.0/8
-  /^172\.(1[6-9]|2[0-9]|3[01])\./,     // 172.16.0.0/12
-  /^192\.168\./,                         // 192.168.0.0/16
-  /^127\./,                              // 127.0.0.0/8 loopback
-  /^169\.254\./,                         // 169.254.0.0/16 link-local
-  /^0\.0\.0\.0/,                         // 0.0.0.0/8
-  /^224\./,                              // 224.0.0.0/4 multicast
-  /^240\./,                              // 240.0.0.0/4 reserved
-  /^::1$/,                               // IPv6 loopback
-  /^fe80:/,                              // IPv6 link-local
-  /^ff0[0-9a-f]:/,                       // IPv6 multicast
-  /^fc00:/,                              // IPv6 unique local
+  /^10\./, // 10.0.0.0/8
+  /^172\.(1[6-9]|2[0-9]|3[01])\./, // 172.16.0.0/12
+  /^192\.168\./, // 192.168.0.0/16
+  /^127\./, // 127.0.0.0/8 loopback
+  /^169\.254\./, // 169.254.0.0/16 link-local
+  /^0\.0\.0\.0/, // 0.0.0.0/8
+  /^224\./, // 224.0.0.0/4 multicast
+  /^240\./, // 240.0.0.0/4 reserved
+  /^::1$/, // IPv6 loopback
+  /^fe80:/, // IPv6 link-local
+  /^ff0[0-9a-f]:/, // IPv6 multicast
+  /^fc00:/, // IPv6 unique local
 ];
 
 export interface DownloadProgress {
@@ -68,11 +70,19 @@ export interface DownloadOptions {
 export class DownloadManager {
   private readonly downloadRoot: string;
   private readonly activeDownloads = new Map<string, DownloadProgress>();
+  private readonly activeControllers = new Map<string, AbortController>();
   private readonly history: DownloadProgress[] = [];
 
   constructor(downloadRoot = DOWNLOAD_ROOT) {
     this.downloadRoot = downloadRoot;
     mkdirSync(this.downloadRoot, { recursive: true });
+  }
+
+  private pushHistory(entry: DownloadProgress): void {
+    this.history.push({ ...entry });
+    if (this.history.length > MAX_HISTORY_ENTRIES) {
+      this.history.splice(0, this.history.length - MAX_HISTORY_ENTRIES);
+    }
   }
 
   /**
@@ -204,16 +214,12 @@ export class DownloadManager {
       signal,
     } = options;
 
-    // SSRF validation on initial URL
-    await DownloadManager.validateUrl(url);
-
     const destPath = destination || join(this.downloadRoot, filename);
-    const destDir = join(destPath, '..');
+    const destDir = dirname(destPath);
     if (!existsSync(destDir)) {
       mkdirSync(destDir, { recursive: true });
     }
 
-    // Enforce active download count limit
     if (this.activeDownloads.size >= MAX_ACTIVE_DOWNLOADS) {
       return {
         ok: false,
@@ -222,8 +228,15 @@ export class DownloadManager {
       };
     }
 
-    const id = `${url}::${destPath}`;
+    const id = `${url}::${destPath}::${randomUUID().slice(0, 8)}`;
     const startTime = Date.now();
+    const initialController = new AbortController();
+    this.activeControllers.set(id, initialController);
+    const onInitialAbort = () => initialController.abort();
+    if (signal) {
+      if (signal.aborted) initialController.abort();
+      else signal.addEventListener('abort', onInitialAbort, { once: true });
+    }
 
     const progress: DownloadProgress = {
       url,
@@ -239,6 +252,31 @@ export class DownloadManager {
     this.activeDownloads.set(id, progress);
     if (onProgress) onProgress({ ...progress });
 
+    try {
+      // SSRF validation on initial URL
+      await DownloadManager.validateUrl(url);
+      if (initialController.signal.aborted) {
+        progress.status = 'cancelled';
+        progress.completedAt = Date.now();
+        progress.error = 'Download cancelled';
+        this.pushHistory(progress);
+        this.activeDownloads.delete(id);
+        this.activeControllers.delete(id);
+        if (signal) signal.removeEventListener('abort', onInitialAbort);
+        return { ok: false, error: 'Download cancelled', bytes: 0 };
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      progress.status = 'failed';
+      progress.completedAt = Date.now();
+      progress.error = msg;
+      this.pushHistory(progress);
+      this.activeDownloads.delete(id);
+      this.activeControllers.delete(id);
+      if (signal) signal.removeEventListener('abort', onInitialAbort);
+      throw err;
+    }
+
     let lastError = '';
 
     for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
@@ -250,17 +288,12 @@ export class DownloadManager {
       let lastTime = Date.now();
       let downloadTimedOut = false;
 
-      try {
-        const controller = new AbortController();
-        const combinedSignal = signal
-          ? (() => {
-              const ac = new AbortController();
-              ac.signal.addEventListener('abort', () => controller.abort());
-              signal.addEventListener('abort', () => controller.abort());
-              return ac.signal;
-            })()
-          : controller.signal;
+      const controller = initialController;
+      this.activeControllers.set(id, controller);
+      const combinedSignal = controller.signal;
+      let tempPath: string | null = null;
 
+      try {
         const timeoutId = setTimeout(() => {
           downloadTimedOut = true;
           controller.abort();
@@ -271,7 +304,7 @@ export class DownloadManager {
             signal: combinedSignal,
             headers: {
               'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) GematronAutonomousAgent/1.0',
-              'Range': 'bytes=0-',
+              Range: 'bytes=0-',
             },
             redirect: 'manual', // Handle redirects manually for SSRF validation
           });
@@ -281,7 +314,11 @@ export class DownloadManager {
           let currentRes = res;
           let redirectCount = 0;
 
-          while (currentRes.status >= 300 && currentRes.status < 400 && currentRes.headers.get('location')) {
+          while (
+            currentRes.status >= 300 &&
+            currentRes.status < 400 &&
+            currentRes.headers.get('location')
+          ) {
             redirectCount++;
             if (redirectCount > 10) {
               throw new Error('Too many redirects');
@@ -297,8 +334,9 @@ export class DownloadManager {
             currentRes = await fetch(redirectUrl, {
               signal: combinedSignal,
               headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) GematronAutonomousAgent/1.0',
-                'Range': 'bytes=0-',
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) GematronAutonomousAgent/1.0',
+                Range: 'bytes=0-',
               },
               redirect: 'manual',
             });
@@ -316,75 +354,110 @@ export class DownloadManager {
             throw new Error(`Download exceeds byte cap: ${totalSize} > ${maxBytes}`);
           }
 
-          const tempPath = destPath + '.tmp';
+          tempPath = `${destPath}.${randomUUID().slice(0, 8)}.tmp`;
           const writer = createWriteStream(tempPath);
           const reader = currentRes.body.getReader();
 
-          while (true) {
-            if (signal?.aborted || downloadTimedOut) {
-              reader.cancel();
-              writer.destroy();
-              await fs.rm(tempPath, { force: true }).catch(() => undefined);
-              progress.status = downloadTimedOut ? 'failed' : 'cancelled';
-              progress.error = downloadTimedOut ? 'Download timed out' : 'Download aborted by signal';
+          try {
+            while (true) {
+              if (combinedSignal.aborted || downloadTimedOut) {
+                await reader.cancel().catch(() => undefined);
+                writer.destroy();
+                progress.status = downloadTimedOut ? 'failed' : 'cancelled';
+                progress.completedAt = Date.now();
+                progress.error = downloadTimedOut ? 'Download timed out' : 'Download cancelled';
+                if (onProgress) onProgress({ ...progress });
+                this.pushHistory(progress);
+                return { ok: false, error: progress.error, bytes: progress.downloadedBytes };
+              }
+
+              const { done, value } = await reader.read();
+              if (done) break;
+
+              const buf = Buffer.from(value);
+              progress.downloadedBytes += buf.length;
+
+              if (progress.downloadedBytes > maxBytes) {
+                await reader.cancel().catch(() => undefined);
+                writer.destroy();
+                throw new Error(
+                  `Download exceeds byte cap: ${progress.downloadedBytes} > ${maxBytes}`,
+                );
+              }
+
+              // Respect stream backpressure before pulling the next chunk
+              if (!writer.write(buf)) {
+                await new Promise<void>((resolve, reject) => {
+                  const onDrain = () => {
+                    cleanup();
+                    resolve();
+                  };
+                  const onErr = (err: Error) => {
+                    cleanup();
+                    reject(err);
+                  };
+                  const onAbort = () => {
+                    cleanup();
+                    reject(new Error('Download cancelled'));
+                  };
+                  const cleanup = () => {
+                    writer.off('drain', onDrain);
+                    writer.off('error', onErr);
+                    combinedSignal.removeEventListener('abort', onAbort);
+                  };
+                  writer.once('drain', onDrain);
+                  writer.once('error', onErr);
+                  combinedSignal.addEventListener('abort', onAbort, { once: true });
+                });
+              }
+
+              const now = Date.now();
+              const elapsed = Math.max(now - lastTime, 1);
+              const deltaBytes = progress.downloadedBytes - lastBytes;
+              progress.speedBps = Math.round((deltaBytes / elapsed) * 1000);
+
+              if (progress.totalBytes > 0) {
+                progress.percent =
+                  Math.round((progress.downloadedBytes / progress.totalBytes) * 1000) / 10;
+                const remainingBytes = progress.totalBytes - progress.downloadedBytes;
+                progress.etaSeconds =
+                  progress.speedBps > 0
+                    ? Math.round(remainingBytes / progress.speedBps)
+                    : undefined;
+              } else {
+                progress.percent = 0;
+              }
+
+              lastBytes = progress.downloadedBytes;
+              lastTime = now;
               if (onProgress) onProgress({ ...progress });
-              return { ok: false, error: progress.error, bytes: progress.downloadedBytes };
             }
 
-            const { done, value } = await reader.read();
-            if (done) break;
+            writer.end();
 
-            writer.write(value as unknown as Buffer);
-            progress.downloadedBytes += (value as Buffer).length;
-
-            if (progress.downloadedBytes > maxBytes) {
-              reader.cancel();
-              writer.destroy();
-              await fs.rm(tempPath, { force: true }).catch(() => undefined);
-              throw new Error(`Download exceeds byte cap: ${progress.downloadedBytes} > ${maxBytes}`);
-            }
-
-            const now = Date.now();
-            const elapsed = Math.max(now - lastTime, 1);
-            const deltaBytes = progress.downloadedBytes - lastBytes;
-            progress.speedBps = Math.round((deltaBytes / elapsed) * 1000);
-
-            if (progress.totalBytes > 0) {
-              progress.percent =
-                Math.round((progress.downloadedBytes / progress.totalBytes) * 1000) / 10;
-              const remainingBytes = progress.totalBytes - progress.downloadedBytes;
-              progress.etaSeconds =
-                progress.speedBps > 0 ? Math.round(remainingBytes / progress.speedBps) : undefined;
-            } else {
-              progress.percent = 0;
-            }
-
-            lastBytes = progress.downloadedBytes;
-            lastTime = now;
-            if (onProgress) onProgress({ ...progress });
+            await new Promise<void>((resolve, reject) => {
+              writer.on('finish', resolve);
+              writer.on('error', reject);
+            });
+          } catch (streamErr) {
+            await reader.cancel().catch(() => undefined);
+            writer.destroy();
+            throw streamErr;
           }
 
-          writer.end();
-
-          await new Promise<void>((resolve, reject) => {
-            writer.on('finish', resolve);
-            writer.on('error', reject);
-          });
-
           clearTimeout(timeoutId);
+
+          // Atomic rename: only replace destination after complete, flushed download
+          await fs.rename(tempPath, destPath);
+          tempPath = null;
 
           progress.status = 'completed';
           progress.percent = 100;
           progress.completedAt = Date.now();
           if (onProgress) onProgress({ ...progress });
 
-          this.history.push({ ...progress });
+          this.pushHistory(progress);
           this.activeDownloads.delete(id);
-
-          // Atomic rename: only replace destination after complete download
-          if (tempPath !== destPath) {
-            await fs.rename(tempPath, destPath).catch(() => {});
-          }
 
           const stat = await fs.stat(destPath);
           return {
@@ -394,25 +467,41 @@ export class DownloadManager {
           };
         } finally {
           clearTimeout(timeoutId);
+          if (tempPath) {
+            await fs.rm(tempPath, { force: true }).catch(() => undefined);
+          }
         }
       } catch (err) {
-        lastError = err instanceof Error ? err.message : String(err);
+        const wasCancelled = combinedSignal.aborted && !downloadTimedOut;
+        lastError = wasCancelled
+          ? 'Download cancelled'
+          : downloadTimedOut
+            ? 'Download timed out'
+            : err instanceof Error
+              ? err.message
+              : String(err);
         progress.error = lastError;
 
-        if (attempt < maxRetries && !downloadTimedOut && !signal?.aborted) {
+        if (attempt < maxRetries && !downloadTimedOut && !combinedSignal.aborted) {
           const backoff = Math.min(1000 * attempt, 10_000);
           await new Promise((r) => setTimeout(r, backoff));
           continue;
         }
 
-        progress.status = 'failed';
+        progress.status = wasCancelled ? 'cancelled' : 'failed';
         progress.completedAt = Date.now();
         if (onProgress) onProgress({ ...progress });
 
-        this.history.push({ ...progress });
+        this.pushHistory(progress);
         this.activeDownloads.delete(id);
 
         return { ok: false, error: lastError, bytes: progress.downloadedBytes };
+      } finally {
+        if (signal) {
+          signal.removeEventListener('abort', onInitialAbort);
+        }
+        this.activeControllers.delete(id);
+        this.activeDownloads.delete(id);
       }
     }
 
@@ -434,9 +523,27 @@ export class DownloadManager {
   }
 
   /**
+   * Cancel a specific active download by URL or destination.
+   */
+  public cancelDownload(urlOrDest: string): boolean {
+    let matched = false;
+    for (const [id, ctrl] of this.activeControllers) {
+      const p = this.activeDownloads.get(id);
+      if (p && (p.url === urlOrDest || p.destination === urlOrDest || id === urlOrDest)) {
+        ctrl.abort();
+        matched = true;
+      }
+    }
+    return matched;
+  }
+
+  /**
    * Cancel all active downloads.
    */
   public cancelAll(): void {
+    for (const ctrl of this.activeControllers.values()) {
+      ctrl.abort();
+    }
     for (const [, p] of this.activeDownloads) {
       p.status = 'cancelled';
       p.completedAt = Date.now();

@@ -78,6 +78,49 @@ export function isKnownModel(id: string): boolean {
 /** Models the local bridge is willing to mint tokens for. */
 export const ALLOWED_MODEL_IDS: readonly string[] = LIVE_MODELS.map((m) => m.id);
 
+export interface TextModelSpec {
+  id: string;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+/** Standard/agentic Gemini 4 models (REST `generateContent` / Interactions API). */
+export const GEMINI_4_MODELS: readonly TextModelSpec[] = [
+  {
+    id: 'gemini-4-hydrogen',
+    label: 'Gemini 4 Hydrogen',
+    shortLabel: '4 Hydrogen',
+    description: 'Fast frontier Gemini 4 model for text, vision, coding, and agentic reasoning.',
+  },
+  {
+    id: 'gemini-4-neon',
+    label: 'Gemini 4 Neon',
+    shortLabel: '4 Neon',
+    description: 'Frontier intelligence with fast end-to-end reasoning across complex workflows.',
+  },
+  {
+    id: 'gemini-4-carbon',
+    label: 'Gemini 4 Carbon',
+    shortLabel: '4 Carbon',
+    description:
+      'Strongest Gemini 4 reasoning model for complex software engineering and analysis.',
+  },
+  {
+    id: 'gemini-4-argon',
+    label: 'Gemini 4 Argon',
+    shortLabel: '4 Argon',
+    description: 'Efficient Gemini 4 frontier reasoning model with lower token spend per turn.',
+  },
+] as const;
+
+export const DEFAULT_GEMINI_4_MODEL_ID = 'gemini-4-hydrogen';
+
+export function isGemini4Model(id: string | undefined | null): boolean {
+  const normalized = (id ?? '').trim().replace(/^models\//, '');
+  return normalized.startsWith('gemini-4');
+}
+
 /**
  * Curated prebuilt voice list. The Live API accepts the TTS prebuilt voice
  * names; this subset is known-stable and each has a distinct character.
@@ -89,18 +132,36 @@ export interface VoiceSpec {
 }
 
 export const VOICES: readonly VoiceSpec[] = [
-  { id: 'Kore', label: 'Kore · clear, balanced' },
-  { id: 'Puck', label: 'Puck · lively, upbeat' },
-  { id: 'Aoede', label: 'Aoede · warm, expressive' },
-  { id: 'Charon', label: 'Charon · deep, measured' },
-  { id: 'Fenrir', label: 'Fenrir · bold, direct' },
-  { id: 'Leda', label: 'Leda · soft, calm' },
-  { id: 'Orus', label: 'Orus · firm, confident' },
-  { id: 'Zephyr', label: 'Zephyr · bright, energetic' },
-  { id: 'Alnilam', label: 'Alnilam · resonant, assured' },
-  { id: 'Gacrux', label: 'Gacrux · mature, grounded' },
-  { id: 'Sulafat', label: 'Sulafat · mellow, smooth' },
-  { id: 'Vindemiatrix', label: 'Vindemiatrix · gentle, precise' },
+  { id: 'Kore', label: 'Kore · firm' },
+  { id: 'Puck', label: 'Puck · upbeat' },
+  { id: 'Aoede', label: 'Aoede · breezy' },
+  { id: 'Charon', label: 'Charon · informative' },
+  { id: 'Fenrir', label: 'Fenrir · excitable' },
+  { id: 'Leda', label: 'Leda · youthful' },
+  { id: 'Orus', label: 'Orus · firm' },
+  { id: 'Zephyr', label: 'Zephyr · bright' },
+  { id: 'Alnilam', label: 'Alnilam · firm' },
+  { id: 'Gacrux', label: 'Gacrux · mature' },
+  { id: 'Sulafat', label: 'Sulafat · warm' },
+  { id: 'Vindemiatrix', label: 'Vindemiatrix · gentle' },
+  { id: 'Callirrhoe', label: 'Callirrhoe · easy-going' },
+  { id: 'Autonoe', label: 'Autonoe · bright' },
+  { id: 'Enceladus', label: 'Enceladus · breathy' },
+  { id: 'Iapetus', label: 'Iapetus · clear' },
+  { id: 'Umbriel', label: 'Umbriel · easy-going' },
+  { id: 'Algieba', label: 'Algieba · smooth' },
+  { id: 'Despina', label: 'Despina · smooth' },
+  { id: 'Erinome', label: 'Erinome · clear' },
+  { id: 'Algenib', label: 'Algenib · gravelly' },
+  { id: 'Rasalgethi', label: 'Rasalgethi · informative' },
+  { id: 'Laomedeia', label: 'Laomedeia · upbeat' },
+  { id: 'Achernar', label: 'Achernar · soft' },
+  { id: 'Schedar', label: 'Schedar · even' },
+  { id: 'Pulcherrima', label: 'Pulcherrima · forward' },
+  { id: 'Achird', label: 'Achird · friendly' },
+  { id: 'Zubenelgenubi', label: 'Zubenelgenubi · casual' },
+  { id: 'Sadachbia', label: 'Sadachbia · lively' },
+  { id: 'Sadaltager', label: 'Sadaltager · knowledgeable' },
 ] as const;
 
 export const DEFAULT_VOICE = 'Kore';

@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { AudioFrameMetadata } from './audio-timeline.js';
 import type {
   AgenticTask,
   BoundingBoxTarget,
@@ -7,6 +8,8 @@ import type {
   ChromeTabInfo,
   CommandResult,
   ConversationMessage,
+  ConversationSessionState,
+  ConversationSessionEvent,
   CrosshairTarget,
   CursorPosition,
   DesktopSourceInfo,
@@ -97,14 +100,45 @@ const api = {
   gemini: {
     connect: (): Promise<boolean> => ipcRenderer.invoke('gemini:connect'),
     disconnect: (): Promise<void> => ipcRenderer.invoke('gemini:disconnect'),
+    resetConversation: (): Promise<boolean> => ipcRenderer.invoke('gemini:reset-conversation'),
+    getConversationState: (): Promise<ConversationSessionState> =>
+      ipcRenderer.invoke('gemini:get-conversation-state'),
+    onConversationSessionEvent: (
+      callback: (event: ConversationSessionEvent) => void,
+    ): (() => void) => {
+      const handler = (_: unknown, event: ConversationSessionEvent) => callback(event);
+      ipcRenderer.on('gemini:conversation-session-event', handler);
+      return () => ipcRenderer.removeListener('gemini:conversation-session-event', handler);
+    },
     sendText: (text: string): Promise<boolean> => ipcRenderer.invoke('gemini:send-text', text),
-    sendAudioChunk: (base64: string): Promise<void> =>
-      ipcRenderer.invoke('gemini:send-audio-chunk', base64),
+    getAudioStreamId: (): Promise<string | null> =>
+      ipcRenderer.invoke('gemini:get-audio-stream-id'),
+    sendAudioChunk: (base64: string, metadata: AudioFrameMetadata): Promise<boolean> =>
+      ipcRenderer.invoke('gemini:send-audio-chunk', base64, metadata),
     sendFrame: (base64: string): Promise<void> => ipcRenderer.invoke('gemini:send-frame', base64),
     getSettings: (): Promise<HUDSettings> => ipcRenderer.invoke('gemini:get-settings'),
     updateSettings: (settings: Partial<HUDSettings>): Promise<void> =>
       ipcRenderer.invoke('gemini:update-settings', settings),
+    voicePreview: (voice: string): Promise<string> =>
+      ipcRenderer.invoke('gemini:voice-preview', voice),
+    testApiKey: (key: string): Promise<{ ok: boolean; count: number; error?: string }> =>
+      ipcRenderer.invoke('gemini:test-api-key', key),
+    billingStatus: (): Promise<{
+      configured: boolean;
+      authorizing: boolean;
+      strict: boolean;
+      planner: string;
+    }> => ipcRenderer.invoke('gemini:billing-status'),
+    authorizeBilling: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('gemini:authorize-billing'),
+    forgetBilling: (): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke('gemini:forget-billing'),
 
+    onSettingsChanged: (callback: (settings: HUDSettings) => void): (() => void) => {
+      const handler = (_: unknown, settings: HUDSettings) => callback(settings);
+      ipcRenderer.on('gemini:settings-changed', handler);
+      return () => ipcRenderer.removeListener('gemini:settings-changed', handler);
+    },
     onWakeWord: (callback: () => void): (() => void) => {
       const handler = () => callback();
       ipcRenderer.on('gemini:wake-word', handler);
@@ -128,8 +162,18 @@ const api = {
       return () => ipcRenderer.removeListener('gemini:blackboard-lesson', handler);
     },
 
-    onAudioChunk: (callback: (chunk: { data: string; mimeType: string }) => void): (() => void) => {
-      const handler = (_: unknown, chunk: { data: string; mimeType: string }) => callback(chunk);
+    onAudioChunk: (
+      callback: (chunk: {
+        data: string;
+        mimeType: string;
+        sequence?: number;
+        receivedAtMs?: number;
+      }) => void,
+    ): (() => void) => {
+      const handler = (
+        _: unknown,
+        chunk: { data: string; mimeType: string; sequence?: number; receivedAtMs?: number },
+      ) => callback(chunk);
       ipcRenderer.on('gemini:audio-chunk', handler);
       return () => ipcRenderer.removeListener('gemini:audio-chunk', handler);
     },
@@ -324,6 +368,14 @@ const api = {
     clear: (): Promise<void> => ipcRenderer.invoke('clipboard:clear'),
   },
 
+  artifacts: {
+    save: (payload: {
+      content: string;
+      suggestedName: string;
+    }): Promise<{ ok: boolean; canceled?: boolean; path?: string }> =>
+      ipcRenderer.invoke('artifact:save', payload),
+  },
+
   tray: {
     onOpenRadar: (callback: () => void): (() => void) => {
       const handler = () => callback();
@@ -345,7 +397,7 @@ const api = {
 
 export type GeminiHUDAPI = typeof api;
 
-const hudWindowSub = <T,>(channel: string, cb: (p: T) => void) => {
+const hudWindowSub = <T>(channel: string, cb: (p: T) => void) => {
   const h = (_e: unknown, p: T) => cb(p);
   ipcRenderer.on(channel, h);
   return () => ipcRenderer.removeListener(channel, h);
@@ -359,4 +411,3 @@ contextBridge.exposeInMainWorld('hudWindow', {
   onModeChanged: (cb: (p: unknown) => void) => hudWindowSub('hud:mode-changed', cb),
   onVisibility: (cb: (p: { visible: boolean }) => void) => hudWindowSub('hud:visibility', cb),
 });
-

@@ -1,0 +1,3180 @@
+/* ================================================================
+   GEMATRON OBSIDIAN GLASS — Scoped Design System
+   All classes / keyframes / custom props are namespaced with `ob-`.
+   This stylesheet is ONLY applied to the full-mode root element
+   <div className="obsidian-shell"> … </div>
+   ================================================================ */
+
+.obsidian-shell {
+  /* ============ TOKENS (PURE APPLE LIQUID GLASS + DEEP BLACK) ============ */
+  color-scheme: dark;
+  --ob-accent: #ffffff;
+  --ob-accent2: #f1f5f9;
+  --ob-accent-dim: rgba(255, 255, 255, 0.14);
+  --ob-bg: #06070a;
+  --ob-win: rgba(14, 15, 20, 0.72);
+  --ob-panel: rgba(12, 13, 18, 0.78);
+  --ob-panel2: rgba(18, 19, 24, 0.88);
+  --ob-black: rgba(6, 7, 10, 0.84);
+  --ob-line: rgba(255, 255, 255, 0.13);
+  --ob-line2: rgba(255, 255, 255, 0.28);
+  --ob-text: rgba(255, 255, 255, 0.96);
+  --ob-muted: rgba(255, 255, 255, 0.68);
+  --ob-muted2: rgba(255, 255, 255, 0.44);
+  --ob-mono: "JetBrains Mono", ui-monospace, monospace;
+  --ob-sans:
+    "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+  --ob-serif: "Instrument Serif", Georgia, serif;
+  --ob-fs: 14px;
+  --ob-window-radius: 40px;
+  --ob-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --in-oklab: ;
+  --ob-glass: linear-gradient(
+    155deg var(--in-oklab),
+    rgba(255, 255, 255, 0.14),
+    rgba(255, 255, 255, 0.04) 48%,
+    rgba(8, 9, 13, 0.24)
+  );
+  --ob-gloss: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.03) 48%,
+    rgba(6, 7, 10, 0.22) 100%
+  );
+
+  /* ============ BASE ============ */
+  font-family: var(--ob-sans);
+  font-size: var(--ob-fs);
+  color: var(--ob-text);
+  /* The HUD card is the only visible surface: everything outside its rounded
+     outline stays transparent so the window never shows a rectangular layer. */
+  background: transparent;
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  border-radius: var(--ob-window-radius);
+  clip-path: inset(0 round var(--ob-window-radius));
+  box-sizing: border-box;
+  height: 100%;
+  width: 100%;
+  padding: 0;
+  overflow: clip;
+}
+
+/* The card and the same-HWND DWM backdrop use matching rounded clips.
+   Windows composes the underlying application directly, without screenshots. */
+.obsidian-shell *,
+.obsidian-shell *::before,
+.obsidian-shell *::after {
+  box-sizing: border-box;
+}
+
+.obsidian-shell ::selection {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.obsidian-shell button,
+.obsidian-shell input,
+.obsidian-shell select,
+.obsidian-shell textarea {
+  font-family: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.obsidian-shell input,
+.obsidian-shell select,
+.obsidian-shell textarea {
+  cursor: text;
+}
+
+.obsidian-shell ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.obsidian-shell ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+}
+.obsidian-shell ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ============ FLOATING WINDOW (surface) ============ */
+@supports (background: linear-gradient(in oklab, white, black)) {
+  .obsidian-shell {
+    --in-oklab: in oklab;
+  }
+}
+
+.obsidian-shell .ob-win {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--ob-window-radius);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  outline: none;
+  background:
+    linear-gradient(
+      rgba(18, 20, 28, var(--ob-frost-density, 0.47)),
+      rgba(18, 20, 28, var(--ob-frost-density, 0.47))
+    ),
+    radial-gradient(ellipse at 18% 0%, rgba(255, 255, 255, 0.12), transparent 46%),
+    radial-gradient(ellipse at 86% 100%, rgba(148, 163, 184, 0.08), transparent 44%),
+    linear-gradient(
+      148deg var(--in-oklab),
+      rgba(22, 24, 31, var(--ob-win-bg-a, 0.42)),
+      rgba(10, 11, 16, var(--ob-win-bg-b, 0.5)) 54%,
+      rgba(16, 18, 24, var(--ob-win-bg-c, 0.44))
+    );
+  /* Native Win32 outer shadow disabled to avoid dark halo around the card. */
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  container-type: size;
+}
+
+@supports (overflow: clip) {
+  .obsidian-shell .ob-win {
+    overflow: clip;
+  }
+}
+
+.obsidian-shell .ob-win::before {
+  content: none;
+  position: absolute;
+  top: 0;
+  left: 7%;
+  right: 7%;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.92) 50%, transparent);
+  z-index: 61;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.obsidian-shell .ob-win::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    132deg var(--in-oklab),
+    rgba(255, 255, 255, var(--ob-frost-sheen, 0.108)) 0%,
+    rgba(255, 255, 255, 0.04) 22%,
+    transparent 46%,
+    rgba(255, 255, 255, 0.02) 82%,
+    rgba(255, 255, 255, 0.09) 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.obsidian-shell .ob-win.pinned {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+}
+
+/* ============ RESIZE HANDLES ============ */
+.obsidian-shell .ob-rz {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.obsidian-shell .ob-rz-h {
+  position: absolute;
+  pointer-events: auto;
+}
+.obsidian-shell .ob-rz-n {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 7px;
+  cursor: ns-resize;
+}
+.obsidian-shell .ob-rz-s {
+  bottom: 0;
+  left: 12px;
+  right: 12px;
+  height: 7px;
+  cursor: ns-resize;
+}
+.obsidian-shell .ob-rz-e {
+  right: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 7px;
+  cursor: ew-resize;
+}
+.obsidian-shell .ob-rz-w {
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 7px;
+  cursor: ew-resize;
+}
+.obsidian-shell .ob-rz-ne,
+.obsidian-shell .ob-rz-nw,
+.obsidian-shell .ob-rz-se,
+.obsidian-shell .ob-rz-sw {
+  width: 14px;
+  height: 14px;
+}
+.obsidian-shell .ob-rz-ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+.obsidian-shell .ob-rz-sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+.obsidian-shell .ob-rz-nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+.obsidian-shell .ob-rz-se {
+  bottom: 0;
+  right: 0;
+  cursor: nwse-resize;
+}
+.obsidian-shell .ob-rz-se::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--ob-accent-dim);
+  border-bottom: 2px solid var(--ob-accent-dim);
+  border-radius: 2px;
+}
+
+/* ============ TITLE BAR ============ */
+.obsidian-shell .ob-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 21px 24px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  user-select: none;
+  cursor: grab;
+  -webkit-app-region: drag;
+  app-region: drag;
+  touch-action: none;
+  background: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(255, 255, 255, 0.08),
+    rgba(255, 255, 255, 0.01)
+  );
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+  position: relative;
+  z-index: 10;
+  flex-shrink: 0;
+}
+
+.obsidian-shell .ob-header:active {
+  cursor: grabbing;
+}
+
+/* Interactive header children must not start a window drag. */
+.obsidian-shell .ob-header button,
+.obsidian-shell .ob-header input,
+.obsidian-shell .ob-header select,
+.obsidian-shell .ob-header textarea,
+.obsidian-shell .ob-model-pill,
+.obsidian-shell .ob-win-controls {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.obsidian-shell .ob-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 155px;
+}
+
+.obsidian-shell .ob-brand-orb {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  position: relative;
+  background: radial-gradient(
+    ellipse at 30% 22%,
+    #ffffff 0%,
+    #e4e9f2 20%,
+    #8e96a4 48%,
+    #1e2128 80%,
+    #07080b 100%
+  );
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.95),
+    inset -3px -5px 10px rgba(0, 0, 0, 0.72),
+    0 0 0 3px rgba(255, 255, 255, 0.09),
+    0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.obsidian-shell .ob-brand-orb::after {
+  content: "";
+  position: absolute;
+  inset: 4px 7px 19px;
+  border-radius: 50%;
+  background: linear-gradient(rgba(255, 255, 255, 0.92), transparent);
+  transform: rotate(-18deg);
+}
+
+.obsidian-shell .ob-logo {
+  font-family: var(--ob-serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 27px;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
+  color: #ffffff;
+  text-shadow: 0 2px 16px rgba(255, 255, 255, 0.22);
+}
+
+.obsidian-shell .ob-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 1.7px;
+  color: var(--ob-muted);
+  margin-top: 6px;
+}
+
+.obsidian-shell .ob-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+  transition: 0.3s;
+}
+
+.obsidian-shell .ob-status.st-listening i {
+  background: #fb7185;
+  box-shadow: 0 0 8px #fb7185;
+  animation: ob-blink 1s infinite;
+}
+.obsidian-shell .ob-status.st-thinking i {
+  background: #ffffff;
+  box-shadow: 0 0 8px #ffffff;
+  animation: ob-blink 0.5s infinite;
+}
+.obsidian-shell .ob-status.st-speaking i {
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+}
+.obsidian-shell .ob-status.st-error i {
+  background: #ef4444;
+}
+
+@keyframes ob-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Model pill */
+.obsidian-shell .ob-model-pill {
+  position: relative;
+}
+
+.obsidian-shell .ob-model-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(160deg var(--in-oklab), rgba(16, 17, 22, 0.88), rgba(6, 6, 9, 0.94));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.obsidian-shell .ob-model-btn:hover {
+  background: linear-gradient(
+    160deg var(--in-oklab),
+    rgba(28, 30, 38, 0.92),
+    rgba(10, 11, 16, 0.95)
+  );
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.obsidian-shell .ob-model-btn .caret {
+  opacity: 0.6;
+  font-size: 10px;
+}
+
+.obsidian-shell .ob-model-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 220px;
+  z-index: 80;
+  background: rgba(10, 11, 15, 0.94);
+  backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  display: none;
+}
+
+.obsidian-shell .ob-model-menu.open {
+  display: block;
+}
+
+.obsidian-shell .ob-model-menu button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.obsidian-shell .ob-model-menu button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.obsidian-shell .ob-model-menu button .tag {
+  font-family: var(--ob-mono);
+  font-size: 9px;
+  color: var(--ob-muted);
+  letter-spacing: 1px;
+}
+
+/* Window controls (Circular Apple Pill Dock) */
+.obsidian-shell .ob-win-controls {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(6, 7, 10, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+.obsidian-shell .ob-wc {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ob-muted);
+  border: 1px solid transparent;
+  transition:
+    background 0.2s var(--ob-ease),
+    border-color 0.2s var(--ob-ease),
+    color 0.2s var(--ob-ease),
+    box-shadow 0.25s var(--ob-ease),
+    transform 0.2s var(--ob-ease);
+  -webkit-app-region: no-drag;
+}
+
+.obsidian-shell .ob-wc:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.obsidian-shell .ob-wc:active,
+.obsidian-shell .ob-btn:active,
+.obsidian-shell .ob-qa:active,
+.obsidian-shell .ob-pill:active,
+.obsidian-shell .ob-nav-btn:active {
+  transform: scale(0.95);
+}
+
+.obsidian-shell .ob-wc.active {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #06070a;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.32);
+}
+
+.obsidian-shell .ob-wc svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ============ BODY LAYOUT ============ */
+.obsidian-shell .ob-content {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  position: relative;
+  z-index: 2;
+}
+
+.obsidian-shell .ob-sidebar {
+  width: 64px;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 8px 22px;
+  gap: 7px;
+  flex-shrink: 0;
+  transition:
+    width 0.25s,
+    opacity 0.25s;
+  background: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(6, 7, 10, var(--ob-side-a, 0.36)),
+    rgba(6, 7, 10, var(--ob-side-b, 0.52))
+  );
+  position: relative;
+  z-index: 2;
+}
+
+.obsidian-shell .ob-win.no-side .ob-sidebar {
+  width: 0;
+  opacity: 0;
+  border: none;
+  overflow: hidden;
+  padding: 16px 0;
+}
+
+.obsidian-shell .ob-nav-btn {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  color: var(--ob-muted2);
+  transition:
+    background 0.2s var(--ob-ease),
+    border-color 0.2s var(--ob-ease),
+    color 0.2s var(--ob-ease),
+    box-shadow 0.25s var(--ob-ease),
+    transform 0.2s var(--ob-ease);
+}
+
+.obsidian-shell .ob-nav-btn::after {
+  content: attr(data-label);
+  font-size: 9px;
+  line-height: 1.1;
+  letter-spacing: 0.1px;
+  font-weight: 500;
+}
+
+.obsidian-shell .ob-nav-btn svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+
+.obsidian-shell .ob-nav-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--ob-line);
+}
+
+.obsidian-shell .ob-nav-btn.active {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 8px 20px rgba(0, 0, 0, 0.32);
+  color: #ffffff;
+}
+
+.obsidian-shell .ob-nav-btn.active::before {
+  left: -8px;
+  width: 2px;
+  height: 24px;
+}
+
+.obsidian-shell .ob-nav-spacer {
+  flex: 1;
+}
+
+.obsidian-shell .ob-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  position: relative;
+  z-index: 2;
+}
+
+/* Sub bar */
+.obsidian-shell .ob-subbar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  background: rgba(6, 7, 10, var(--ob-subbar-bg, 0.2));
+}
+
+.obsidian-shell .ob-pill,
+.obsidian-shell .ob-sysmon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(6, 7, 10, 0.68);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ob-muted);
+  transition: 0.2s;
+  letter-spacing: 0.01em;
+}
+
+.obsidian-shell .ob-pill b {
+  font-weight: 600;
+  color: inherit;
+}
+
+.obsidian-shell .ob-pill:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+}
+
+.obsidian-shell .ob-pill.active {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 4px 12px rgba(0, 0, 0, 0.22);
+  color: #ffffff;
+}
+
+.obsidian-shell .ob-pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  opacity: 0.75;
+}
+
+.obsidian-shell .ob-pill.active .dot {
+  opacity: 1;
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+}
+
+.obsidian-shell .ob-sysmon {
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  color: var(--ob-muted);
+}
+
+.obsidian-shell .ob-sysmon span {
+  color: var(--ob-accent2);
+}
+
+.obsidian-shell .ob-view-label {
+  margin-left: auto;
+  font-family: var(--ob-mono);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--ob-muted2);
+}
+
+/* Views */
+.obsidian-shell .ob-views {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+
+.obsidian-shell .ob-view {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.obsidian-shell .ob-view.active {
+  display: flex;
+}
+
+/* ============ VOICE DECK (COMPACT BLACK-GLASS CAPSULE) ============ */
+.obsidian-shell .ob-voice-deck {
+  margin: 10px 14px 2px;
+  min-height: 44px;
+  flex-shrink: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  overflow: hidden;
+  background: linear-gradient(160deg var(--in-oklab), rgba(16, 17, 22, 0.88), rgba(6, 6, 9, 0.94));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+.obsidian-shell .ob-voice-deck::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+}
+
+.obsidian-shell .ob-voice-deck::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    120deg,
+    transparent 28%,
+    rgba(255, 255, 255, 0.06) 49%,
+    transparent 70%
+  );
+}
+
+@keyframes ob-deck-shine {
+  0%,
+  75% {
+    transform: translateX(-110%);
+  }
+  95%,
+  100% {
+    transform: translateX(110%);
+  }
+}
+
+.obsidian-shell .ob-core-button {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  border-radius: 50%;
+  z-index: 1;
+  transition: transform 0.25s var(--ob-ease);
+}
+
+.obsidian-shell .ob-core-button:hover {
+  transform: scale(1.08);
+}
+.obsidian-shell .ob-core-button:active {
+  transform: scale(0.95);
+}
+
+.obsidian-shell .ob-core-halo {
+  position: absolute;
+  inset: -2px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  box-shadow:
+    0 0 14px rgba(255, 255, 255, 0.16),
+    inset 0 0 8px rgba(255, 255, 255, 0.1);
+}
+
+.obsidian-shell .ob-core-orbit {
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  border-top-color: #ffffff;
+  border-bottom-color: rgba(255, 255, 255, 0.45);
+  animation: ob-orbit 12s linear infinite;
+  opacity: 0.8;
+}
+
+.obsidian-shell .ob-core-orbit.second {
+  display: none;
+}
+
+.obsidian-shell .ob-core-orbit::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px #ffffff;
+}
+
+@keyframes ob-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.obsidian-shell .ob-core-sphere {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 32% 24%,
+    #ffffff 0%,
+    #dbe3ef 24%,
+    #7a8291 58%,
+    #15171d 100%
+  );
+  box-shadow:
+    inset 0 1px 2px #fff,
+    inset -2px -4px 7px rgba(0, 0, 0, 0.7),
+    0 4px 10px rgba(0, 0, 0, 0.6);
+  animation: ob-core-breathe 5s ease-in-out infinite;
+  display: grid;
+  place-items: center;
+}
+
+.obsidian-shell .ob-core-sphere::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  background: conic-gradient(
+    from 30deg,
+    transparent 0 14%,
+    rgba(255, 255, 255, 0.35) 24%,
+    transparent 34% 55%,
+    rgba(0, 0, 0, 0.4) 65%,
+    transparent 85%
+  );
+  animation: ob-orbit 9s linear infinite;
+  mix-blend-mode: soft-light;
+}
+
+.obsidian-shell .ob-core-sphere::after {
+  content: "";
+  position: absolute;
+  top: 6%;
+  left: 13%;
+  width: 66%;
+  height: 35%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), transparent);
+  transform: rotate(-20deg);
+  pointer-events: none;
+}
+
+.obsidian-shell .ob-core-sphere svg {
+  width: 13px;
+  height: 13px;
+  position: relative;
+  z-index: 2;
+  color: #08090c;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5));
+}
+
+@keyframes ob-core-breathe {
+  50% {
+    transform: scale(1.045);
+    box-shadow:
+      inset 0 1px 2px #fff,
+      inset -2px -4px 7px rgba(0, 0, 0, 0.7),
+      0 0 18px rgba(255, 255, 255, 0.28);
+  }
+}
+
+.obsidian-shell .ob-deck-copy {
+  flex: 1;
+  min-width: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.obsidian-shell .ob-deck-eyebrow {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font: 600 9px var(--ob-mono);
+  letter-spacing: 1.3px;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-bottom: 0;
+}
+
+.obsidian-shell .ob-deck-eyebrow i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+}
+
+.obsidian-shell .ob-deck-title {
+  font-size: 12.5px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ob-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.obsidian-shell .ob-deck-description {
+  display: none;
+}
+
+.obsidian-shell .ob-deck-wave {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 22px;
+  flex-shrink: 0;
+  z-index: 1;
+}
+
+.obsidian-shell .ob-deck-wave i {
+  width: 2.5px;
+  height: var(--h);
+  border-radius: 99px;
+  background: linear-gradient(180deg, #ffffff, rgba(255, 255, 255, 0.35));
+  opacity: 0.55;
+  transform: scaleY(0.45);
+  transition: opacity 0.3s;
+  animation: ob-wave-idle 4s ease-in-out infinite;
+  animation-delay: var(--d);
+}
+
+.obsidian-shell .ob-deck-wave i:nth-child(3n) {
+  opacity: 0.75;
+}
+
+@keyframes ob-wave-idle {
+  50% {
+    transform: scaleY(0.75);
+  }
+}
+@keyframes ob-wave-active {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1.1);
+  }
+}
+
+/* Voice-state driven animations via data-voice on .ob-win */
+.obsidian-shell .ob-win[data-voice="listening"] .ob-core-orbit {
+  animation-duration: 2.8s;
+}
+.obsidian-shell .ob-win[data-voice="thinking"] .ob-core-orbit {
+  animation-duration: 1.8s;
+}
+.obsidian-shell .ob-win[data-voice="speaking"] .ob-core-orbit {
+  animation-duration: 5s;
+}
+.obsidian-shell .ob-win[data-voice="listening"] .ob-core-halo,
+.obsidian-shell .ob-win[data-voice="speaking"] .ob-core-halo {
+  animation: ob-halo-pulse 1.8s ease-out infinite;
+}
+@keyframes ob-halo-pulse {
+  0% {
+    transform: scale(0.93);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+.obsidian-shell .ob-win[data-voice="listening"] .ob-deck-wave i,
+.obsidian-shell .ob-win[data-voice="speaking"] .ob-deck-wave i {
+  animation: ob-wave-active 0.65s ease-in-out infinite;
+  animation-delay: var(--d);
+  opacity: 1;
+}
+.obsidian-shell .ob-win[data-voice="thinking"] .ob-deck-wave i {
+  animation: ob-wave-active 1.4s ease-in-out infinite;
+  animation-delay: var(--d);
+  opacity: 0.85;
+}
+.obsidian-shell .ob-win[data-voice="error"] .ob-core-halo {
+  border-color: #ff7a6e;
+}
+.obsidian-shell .ob-win[data-voice="error"] .ob-deck-eyebrow {
+  color: #ff9b8d;
+}
+
+/* ============ CHAT ============ */
+.obsidian-shell .ob-chat {
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px 20px;
+  gap: 20px;
+  display: flex;
+  flex-direction: column;
+  scrollbar-gutter: stable;
+  mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 10px), transparent);
+}
+
+.obsidian-shell .ob-empty-state {
+  margin: auto;
+  text-align: center;
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 2.3px;
+  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+}
+
+.obsidian-shell .ob-empty-state .sub {
+  margin-top: 12px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  opacity: 0.6;
+}
+
+.obsidian-shell .ob-msg {
+  max-width: 91%;
+  animation: ob-msg-in 0.28s var(--ob-ease);
+}
+
+@keyframes ob-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.obsidian-shell .ob-msg.user {
+  align-self: flex-end;
+}
+.obsidian-shell .ob-msg.ai {
+  align-self: flex-start;
+}
+.obsidian-shell .ob-msg.sys {
+  align-self: center;
+  max-width: 95%;
+}
+
+.obsidian-shell .ob-msg-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.obsidian-shell .ob-msg.user .ob-msg-head {
+  justify-content: flex-end;
+}
+
+.obsidian-shell .ob-who {
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 1.8px;
+  color: var(--ob-accent);
+}
+
+.obsidian-shell .ob-msg.user .ob-who {
+  color: var(--ob-muted);
+}
+
+.obsidian-shell .ob-time {
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  color: var(--ob-muted2);
+}
+
+.obsidian-shell .ob-msg.ai .ob-who::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--ob-accent);
+  box-shadow: 0 0 8px var(--ob-accent);
+}
+
+.obsidian-shell .ob-msg-body {
+  background: rgba(6, 7, 10, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 6px 18px 18px 18px;
+  padding: 12px 15px;
+  font-size: var(--ob-fs);
+  font-weight: 400;
+  line-height: 1.65;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+.obsidian-shell .ob-msg.user .ob-msg-body {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  border-radius: 18px 6px 18px 18px;
+  color: #ffffff;
+}
+
+.obsidian-shell .ob-msg.sys .ob-msg-body {
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ob-muted);
+  font-size: 12px;
+  box-shadow: none;
+  text-align: center;
+}
+
+.obsidian-shell .ob-msg-meta {
+  font-family: var(--ob-mono);
+  font-size: 9px;
+  color: var(--ob-muted2);
+  margin-top: 5px;
+  letter-spacing: 1px;
+}
+
+.obsidian-shell .ob-msg-artifact {
+  margin-top: 8px;
+  max-width: 100%;
+}
+
+.obsidian-shell .ob-msg-artifact .ob-svg-card {
+  margin: 0;
+}
+.obsidian-shell .ob-msg-image {
+  display: block;
+  max-width: 100%;
+  max-height: 380px;
+  object-fit: contain;
+  border-radius: 12px;
+  margin-top: 8px;
+}
+.obsidian-shell .ob-image-gallery {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  margin-top: 10px;
+}
+.obsidian-shell .ob-gallery-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 10px;
+  color: var(--ob-muted, #bbb);
+}
+.obsidian-shell .ob-gallery-controls span {
+  flex: 1;
+}
+.obsidian-shell .ob-gallery-controls button {
+  width: 28px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--ob-line2, #777);
+  color: inherit;
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+}
+.obsidian-shell .ob-gallery-track {
+  display: flex;
+  flex-flow: row nowrap;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scrollbar-width: thin;
+  min-width: 0;
+  max-width: 100%;
+  padding-bottom: 8px;
+}
+.obsidian-shell .ob-gallery-card {
+  flex: 0 0 min(238px, 85%);
+  min-width: 0;
+  margin: 0;
+  scroll-snap-align: start;
+  border: 1px solid var(--ob-line, #555);
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.24);
+}
+.obsidian-shell .ob-gallery-card img {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: contain;
+  background: rgba(0, 0, 0, 0.28);
+}
+.obsidian-shell .ob-gallery-card figcaption {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.obsidian-shell .ob-gallery-card figcaption > span:first-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.obsidian-shell .ob-gallery-source {
+  opacity: 0.7;
+}
+.obsidian-shell .ob-gallery-card .ob-source-url {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.obsidian-shell .ob-msg-sources {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  max-width: 100%;
+}
+.obsidian-shell .ob-msg-source {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  opacity: 0.83;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.obsidian-shell .ob-source-url {
+  font-size: 10px;
+  opacity: 0.72;
+}
+
+.obsidian-shell .ob-tool {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  max-width: 92%;
+  padding: 1px 4px;
+  font-family: var(--ob-mono);
+  font-size: 9px;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: var(--ob-muted2);
+}
+
+.obsidian-shell .ob-tool-dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ob-accent);
+  opacity: 0.65;
+}
+
+.obsidian-shell .ob-tool-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.obsidian-shell .ob-tool-detail {
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ob-muted);
+}
+
+.obsidian-shell .ob-tool[data-status="error"] {
+  color: #ff9d8a;
+}
+.obsidian-shell .ob-tool[data-status="error"] .ob-tool-dot {
+  background: #ff7a63;
+  opacity: 1;
+}
+
+.obsidian-shell .ob-svg-rejected {
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--ob-muted);
+}
+
+.obsidian-shell .ob-msg-body h1,
+.obsidian-shell .ob-msg-body h2,
+.obsidian-shell .ob-msg-body h3 {
+  font-weight: 600;
+  margin: 10px 0 6px;
+  font-size: 15px;
+}
+
+.obsidian-shell .ob-msg-body strong {
+  color: var(--ob-accent2);
+  font-weight: 600;
+}
+.obsidian-shell .ob-msg-body code {
+  font-family: var(--ob-mono);
+  font-size: 12px;
+  background: rgba(232, 151, 90, 0.12);
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--ob-accent2);
+}
+.obsidian-shell .ob-msg-body ul,
+.obsidian-shell .ob-msg-body ol {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+.obsidian-shell .ob-msg-body li {
+  margin: 3px 0;
+}
+.obsidian-shell .ob-msg-body a {
+  color: var(--ob-accent);
+  text-decoration: underline;
+}
+.obsidian-shell .ob-msg-body blockquote {
+  border-left: 2px solid var(--ob-accent);
+  padding-left: 12px;
+  color: var(--ob-muted);
+  margin: 8px 0;
+}
+.obsidian-shell .ob-msg-body table {
+  border-collapse: collapse;
+  margin: 10px 0;
+  font-size: 12.5px;
+  width: 100%;
+}
+.obsidian-shell .ob-msg-body th,
+.obsidian-shell .ob-msg-body td {
+  border: 1px solid var(--ob-line2);
+  padding: 6px 10px;
+  text-align: left;
+}
+.obsidian-shell .ob-msg-body th {
+  background: rgba(232, 151, 90, 0.1);
+  color: var(--ob-accent2);
+}
+.obsidian-shell .ob-msg-body img.att {
+  max-width: 240px;
+  border-radius: 10px;
+  border: 1px solid var(--ob-line2);
+  display: block;
+  margin-bottom: 8px;
+}
+
+.obsidian-shell .ob-code-card {
+  margin: 10px 0;
+  border: 1px solid var(--ob-line2);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.obsidian-shell .ob-code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  background: rgba(232, 151, 90, 0.08);
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--ob-muted);
+}
+
+.obsidian-shell .ob-code-head button {
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  color: var(--ob-accent);
+  letter-spacing: 1px;
+}
+
+.obsidian-shell .ob-code-head button:hover {
+  color: var(--ob-accent2);
+}
+
+.obsidian-shell .ob-code-card pre {
+  padding: 12px 14px;
+  overflow-x: auto;
+  background: rgba(0, 0, 0, 0.35);
+}
+.obsidian-shell .ob-code-card pre code {
+  background: none;
+  padding: 0;
+  color: #e8d5bd;
+  font-size: 12px;
+  line-height: 1.6;
+  display: block;
+  white-space: pre;
+}
+
+.obsidian-shell .ob-svg-card {
+  margin: 12px 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #050608;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 14px 32px rgba(0, 0, 0, 0.5);
+}
+
+.obsidian-shell .ob-svg-stage {
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  max-height: 360px;
+  overflow: auto;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.05), transparent 65%), #050608;
+}
+
+.obsidian-shell .ob-svg-stage svg {
+  min-width: 160px;
+  max-width: 100%;
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.5));
+}
+
+.obsidian-shell .ob-svg-actions {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--ob-line);
+  background: rgba(232, 151, 90, 0.05);
+}
+
+.obsidian-shell .ob-svg-actions button {
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: var(--ob-accent);
+  padding: 5px 12px;
+  border: 1px solid var(--ob-line2);
+  border-radius: 8px;
+  transition: 0.2s;
+}
+
+.obsidian-shell .ob-svg-actions button:hover {
+  background: rgba(232, 151, 90, 0.15);
+  color: var(--ob-accent2);
+}
+
+.obsidian-shell .ob-svg-code {
+  display: none;
+}
+.obsidian-shell .ob-svg-code.open {
+  display: block;
+}
+
+.obsidian-shell .ob-typing {
+  display: inline-flex;
+  gap: 5px;
+  padding: 6px 2px;
+}
+
+.obsidian-shell .ob-typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ob-accent);
+  animation: ob-tp 1.2s infinite;
+}
+
+.obsidian-shell .ob-typing i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.obsidian-shell .ob-typing i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes ob-tp {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+.obsidian-shell .ob-multi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.obsidian-shell .ob-multi-sec {
+  border: 1px solid var(--ob-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.obsidian-shell .ob-multi-sec > summary {
+  padding: 8px 14px;
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--ob-accent);
+  cursor: pointer;
+  background: rgba(232, 151, 90, 0.06);
+  list-style: none;
+}
+.obsidian-shell .ob-multi-sec > summary::-webkit-details-marker {
+  display: none;
+}
+.obsidian-shell .ob-multi-sec .ob-multi-body {
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.obsidian-shell .ob-multi-sec.err > summary {
+  color: #ff7a6e;
+}
+
+/* Quickbar */
+.obsidian-shell .ob-quickbar {
+  display: flex;
+  gap: 7px;
+  padding: 10px 18px 12px;
+  flex-wrap: wrap;
+  overflow: visible;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+.obsidian-shell .ob-quickbar::-webkit-scrollbar {
+  display: none;
+}
+
+.obsidian-shell .ob-qa {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ob-muted);
+  transition: 0.2s;
+  flex-shrink: 0;
+  background: rgba(6, 7, 10, 0.76);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.obsidian-shell .ob-qa svg {
+  width: 13px;
+  height: 13px;
+}
+
+.obsidian-shell .ob-qa:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+/* Composer */
+.obsidian-shell .ob-composer {
+  padding: 10px 20px 20px;
+  flex-shrink: 0;
+  background: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(8, 9, 12, var(--ob-comp-a, 0.14)),
+    rgba(5, 6, 8, var(--ob-comp-b, 0.56))
+  );
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.obsidian-shell .ob-attach-preview {
+  display: none;
+  margin-bottom: 8px;
+}
+.obsidian-shell .ob-attach-preview.show {
+  display: block;
+}
+
+.obsidian-shell .ob-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 12px;
+  background: var(--ob-panel2);
+  border: 1px solid var(--ob-line2);
+  font-size: 11px;
+  font-family: var(--ob-mono);
+  color: var(--ob-muted);
+}
+
+.obsidian-shell .ob-attach-chip img {
+  height: 34px;
+  border-radius: 8px;
+}
+.obsidian-shell .ob-attach-chip button {
+  color: #ff7a6e;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.obsidian-shell .ob-input-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.obsidian-shell .ob-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  height: 46px;
+  min-width: 0;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(6, 7, 10, 0.88);
+  box-shadow:
+    inset 0 2px 10px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: 0.2s;
+}
+
+.obsidian-shell .ob-input-wrap:focus-within {
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow:
+    0 0 0 3px rgba(255, 255, 255, 0.1),
+    inset 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.obsidian-shell .ob-input-wrap > button {
+  flex-shrink: 0;
+  color: var(--ob-muted);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+}
+
+.obsidian-shell .ob-input-wrap > button:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.obsidian-shell .ob-input-wrap svg {
+  width: 16px;
+  height: 16px;
+}
+
+.obsidian-shell #prompt {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  font-size: var(--ob-fs);
+  font-weight: 400;
+  color: var(--ob-text);
+  min-width: 0;
+}
+
+.obsidian-shell #prompt::placeholder {
+  color: var(--ob-muted2);
+}
+
+.obsidian-shell .ob-orb {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(
+    ellipse at 30% 20%,
+    #ffffff 0%,
+    #e5ebf5 24%,
+    #9aa3b2 58%,
+    #20242d 100%
+  );
+  box-shadow:
+    inset 0 1.5px 2px #ffffff,
+    inset 0 -5px 10px rgba(0, 0, 0, 0.55),
+    0 0 0 4px rgba(255, 255, 255, 0.1),
+    0 10px 24px rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  transition: 0.25s;
+}
+
+.obsidian-shell .ob-orb:hover {
+  transform: scale(1.06);
+}
+.obsidian-shell .ob-orb:active {
+  transform: scale(0.96);
+}
+
+.obsidian-shell .ob-orb svg {
+  width: 20px;
+  height: 20px;
+  color: #06070a;
+  position: relative;
+  z-index: 2;
+}
+
+.obsidian-shell .ob-orb::before,
+.obsidian-shell .ob-orb::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid #ffffff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.obsidian-shell .ob-orb.listening {
+  animation: ob-orb-pulse 1.4s infinite;
+}
+.obsidian-shell .ob-orb.listening::before {
+  animation: ob-ring 1.6s infinite;
+}
+.obsidian-shell .ob-orb.listening::after {
+  animation: ob-ring 1.6s 0.8s infinite;
+}
+
+@keyframes ob-orb-pulse {
+  50% {
+    box-shadow:
+      0 6px 30px rgba(255, 255, 255, 0.45),
+      inset 0 -5px 12px rgba(0, 0, 0, 0.35);
+  }
+}
+@keyframes ob-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+.obsidian-shell .ob-orb.thinking::after {
+  opacity: 1;
+  animation: ob-spin 1s linear infinite;
+  border-style: solid;
+  border-color: #ffffff transparent #ffffff transparent;
+  border-width: 2px;
+  inset: -5px;
+}
+@keyframes ob-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.obsidian-shell .ob-orb-eq {
+  display: none;
+  gap: 3px;
+  align-items: center;
+  z-index: 2;
+}
+
+.obsidian-shell .ob-orb-eq i {
+  width: 3.5px;
+  height: 8px;
+  background: #06070a;
+  border-radius: 2px;
+  animation: ob-eq 0.8s infinite;
+}
+
+.obsidian-shell .ob-orb-eq i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.obsidian-shell .ob-orb-eq i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes ob-eq {
+  50% {
+    height: 20px;
+  }
+}
+
+.obsidian-shell .ob-orb.speaking .ob-orb-eq {
+  display: flex;
+}
+.obsidian-shell .ob-orb.speaking svg {
+  display: none;
+}
+
+.obsidian-shell .ob-stop-btn {
+  height: 40px;
+  width: 40px;
+  background: rgba(6, 7, 10, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 13px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  display: grid;
+  place-items: center;
+  color: var(--ob-muted);
+  transition: 0.2s;
+  flex-shrink: 0;
+}
+
+.obsidian-shell .ob-stop-btn:hover {
+  border-color: #ff6a5a;
+  color: #ff6a5a;
+}
+
+.obsidian-shell .ob-stop-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.obsidian-shell .ob-composer-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 9px;
+  padding: 0 4px;
+  color: var(--ob-muted2);
+  font: 9px var(--ob-mono);
+  letter-spacing: 0.4px;
+  gap: 8px;
+}
+
+.obsidian-shell .ob-composer-footer span:first-child::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  display: inline-block;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: var(--ob-accent);
+  margin-right: 6px;
+}
+
+.obsidian-shell .ob-composer-footer kbd {
+  font: inherit;
+  border: 1px solid var(--ob-line2);
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: var(--ob-muted);
+}
+
+/* ============ PANEL VIEWS ============ */
+.obsidian-shell .ob-panel {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 20px;
+}
+
+.obsidian-shell .ob-panel h3 {
+  font: 500 20px var(--ob-sans);
+  letter-spacing: 0.15px;
+  color: var(--ob-text);
+  margin: 0 0 18px;
+}
+
+.obsidian-shell .ob-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.obsidian-shell .ob-stat {
+  background: linear-gradient(160deg var(--in-oklab), rgba(16, 17, 22, 0.88), rgba(6, 6, 9, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 8px 22px rgba(0, 0, 0, 0.34);
+  padding: 15px;
+}
+
+.obsidian-shell .ob-stat:nth-child(even) {
+  background: var(--ob-glass);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.obsidian-shell .ob-stat .k {
+  color: var(--ob-muted);
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  font-family: var(--ob-mono);
+  margin-bottom: 6px;
+}
+
+.obsidian-shell .ob-stat .v {
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--ob-accent2);
+}
+
+.obsidian-shell .ob-stat .v.ok {
+  color: #6ae88a;
+}
+.obsidian-shell .ob-stat .v.bad {
+  color: #ff6a5a;
+}
+
+.obsidian-shell .ob-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--ob-line);
+}
+
+.obsidian-shell .ob-toggle-row span {
+  font-size: 13px;
+  font-weight: 300;
+}
+
+.obsidian-shell .ob-toggle-row small {
+  display: block;
+  color: var(--ob-muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.obsidian-shell .ob-sw {
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  position: relative;
+  transition: 0.2s;
+  flex-shrink: 0;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+
+.obsidian-shell .ob-sw::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.65);
+  transition: 0.2s;
+}
+
+.obsidian-shell .ob-sw.on {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #ffffff;
+}
+
+.obsidian-shell .ob-sw.on::after {
+  left: 20px;
+  background: #06070a;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
+}
+
+.obsidian-shell .ob-log-list {
+  font-family: var(--ob-mono);
+  font-size: 10.5px;
+  line-height: 1.9;
+  color: var(--ob-muted);
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--ob-line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-top: 14px;
+}
+
+.obsidian-shell .ob-log-list .t {
+  color: var(--ob-muted2);
+  margin-right: 8px;
+}
+
+.obsidian-shell .ob-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.obsidian-shell .ob-skill {
+  text-align: left;
+  background: linear-gradient(160deg var(--in-oklab), rgba(16, 17, 22, 0.88), rgba(6, 6, 9, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 8px 22px rgba(0, 0, 0, 0.34);
+  padding: 17px;
+  transition: 0.2s;
+}
+
+.obsidian-shell .ob-skill:nth-child(even) {
+  background: var(--ob-glass);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.obsidian-shell .ob-skill:hover {
+  border-color: var(--ob-accent);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+.obsidian-shell .ob-skill .n {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ob-accent2);
+  margin-bottom: 5px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.obsidian-shell .ob-skill .d {
+  font-size: 12px;
+  color: var(--ob-muted);
+  font-weight: 300;
+  line-height: 1.5;
+}
+
+.obsidian-shell .ob-task-input {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.obsidian-shell .ob-task-input input {
+  flex: 1;
+  background: var(--ob-panel);
+  border: 1px solid var(--ob-line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  outline: none;
+  font-size: 13px;
+}
+
+.obsidian-shell .ob-task-input input:focus {
+  border-color: var(--ob-line2);
+}
+
+.obsidian-shell .ob-btn {
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(6, 7, 10, 0.76);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 12.5px;
+  transition: 0.2s;
+  letter-spacing: 0.2px;
+}
+
+.obsidian-shell .ob-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.obsidian-shell .ob-btn.primary {
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(255, 255, 255, 0.24);
+  color: #06070a;
+  border-color: #ffffff;
+  font-weight: 600;
+}
+
+.obsidian-shell .ob-btn.primary:hover {
+  filter: brightness(0.95);
+}
+
+.obsidian-shell .ob-btn.danger {
+  border-color: rgba(251, 113, 133, 0.4);
+  color: #fda4af;
+  background: rgba(251, 113, 133, 0.08);
+}
+
+.obsidian-shell .ob-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  background: rgba(6, 7, 10, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  margin-bottom: 8px;
+}
+
+.obsidian-shell .ob-task .cb {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1.5px solid var(--ob-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: 0.2s;
+}
+
+.obsidian-shell .ob-task.done .cb {
+  background: var(--ob-accent);
+  border-color: var(--ob-accent);
+}
+
+.obsidian-shell .ob-task .cb svg {
+  width: 11px;
+  height: 11px;
+  color: #2a1505;
+  opacity: 0;
+}
+.obsidian-shell .ob-task.done .cb svg {
+  opacity: 1;
+}
+
+.obsidian-shell .ob-task .txt {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 300;
+}
+.obsidian-shell .ob-task.done .txt {
+  text-decoration: line-through;
+  color: var(--ob-muted2);
+}
+.obsidian-shell .ob-task .del {
+  color: var(--ob-muted2);
+  font-size: 16px;
+}
+.obsidian-shell .ob-task .del:hover {
+  color: #ff6a5a;
+}
+
+.obsidian-shell .ob-sess {
+  padding: 12px 14px;
+  background: rgba(6, 7, 10, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.obsidian-shell .ob-sess:hover {
+  border-color: var(--ob-line2);
+}
+
+.obsidian-shell .ob-sess .t1 {
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.obsidian-shell .ob-sess .t2 {
+  font-family: var(--ob-mono);
+  font-size: 9.5px;
+  color: var(--ob-muted2);
+  letter-spacing: 1px;
+}
+
+.obsidian-shell .ob-panel .row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+/* ============ SETTINGS MODAL ============ */
+.obsidian-shell .ob-settings-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 5, 8, 0.56);
+  backdrop-filter: blur(18px);
+  z-index: 200;
+  display: none;
+  place-items: center;
+}
+
+.obsidian-shell .ob-settings-overlay.open {
+  display: grid;
+}
+
+.obsidian-shell .ob-settings-modal {
+  width: min(560px, 92vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  background: linear-gradient(155deg var(--in-oklab), rgba(24, 26, 32, 0.88), rgba(8, 9, 12, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 26px;
+  padding: 26px;
+  box-shadow:
+    0 35px 100px rgba(0, 0, 0, 0.78),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
+  scrollbar-gutter: stable;
+  backdrop-filter: blur(36px) saturate(160%);
+}
+
+.obsidian-shell .ob-settings-overlay.open .ob-settings-modal {
+  animation: ob-modal-in 0.3s var(--ob-ease);
+}
+
+@keyframes ob-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.obsidian-shell .ob-settings-modal h2 {
+  font-family: var(--ob-serif);
+  font-style: italic;
+  font-size: 24px;
+  margin-bottom: 4px;
+}
+
+.obsidian-shell .ob-settings-modal .sub {
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--ob-muted);
+  margin-bottom: 20px;
+}
+
+.obsidian-shell .ob-set-sec {
+  margin-bottom: 22px;
+  padding: 15px;
+  border: 1px solid var(--ob-line);
+  background: #0b070525;
+  border-radius: 15px;
+}
+
+.obsidian-shell .ob-set-sec > h4 {
+  font-family: var(--ob-mono);
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--ob-accent2);
+  margin-bottom: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ob-line);
+}
+
+.obsidian-shell .ob-f-row {
+  margin-bottom: 12px;
+}
+
+.obsidian-shell .ob-f-row label {
+  display: block;
+  font-size: 12px;
+  color: var(--ob-muted);
+  margin-bottom: 6px;
+}
+
+.obsidian-shell .ob-f-row input[type="text"],
+.obsidian-shell .ob-f-row input[type="password"],
+.obsidian-shell .ob-f-row select,
+.obsidian-shell .ob-f-row textarea {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--ob-line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  outline: none;
+  transition: 0.2s;
+  box-shadow: inset 0 1px 4px #0003;
+}
+
+.obsidian-shell .ob-f-row textarea {
+  resize: vertical;
+  min-height: 80px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.obsidian-shell .ob-f-row select option {
+  background: var(--ob-panel2);
+}
+.obsidian-shell .ob-f-row input:focus,
+.obsidian-shell .ob-f-row select:focus,
+.obsidian-shell .ob-f-row textarea:focus {
+  border-color: var(--ob-accent);
+}
+
+.obsidian-shell .ob-range-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.obsidian-shell .ob-range-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--ob-accent);
+}
+.obsidian-shell .ob-range-row .val {
+  font-family: var(--ob-mono);
+  font-size: 11px;
+  color: var(--ob-accent2);
+  min-width: 40px;
+  text-align: right;
+}
+
+.obsidian-shell .ob-accent-dots {
+  display: flex;
+  gap: 10px;
+}
+.obsidian-shell .ob-accent-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.obsidian-shell .ob-accent-dot.sel {
+  border-color: #fff;
+  transform: scale(1.15);
+}
+
+.obsidian-shell .ob-key-row {
+  display: flex;
+  gap: 8px;
+}
+.obsidian-shell .ob-key-row input {
+  flex: 1;
+}
+
+.obsidian-shell .ob-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.obsidian-shell .ob-row[style*="justify-content:flex-end"] {
+  justify-content: flex-end;
+}
+
+/* ============ TRAY ORB ============ */
+.obsidian-shell .ob-tray-orb {
+  position: fixed;
+  bottom: 26px;
+  right: 26px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  z-index: 150;
+  display: none;
+  background: radial-gradient(
+    ellipse at 30% 20%,
+    #ffffff 0%,
+    #e5ebf5 24%,
+    #9aa3b2 58%,
+    #20242d 100%
+  );
+  box-shadow:
+    inset 0 1.5px 2px #fff,
+    inset 0 -5px 10px rgba(0, 0, 0, 0.55),
+    0 8px 24px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  place-items: center;
+  animation: ob-tray-float 3s ease-in-out infinite;
+}
+
+.obsidian-shell .ob-tray-orb.show {
+  display: grid;
+}
+.obsidian-shell .ob-tray-orb svg {
+  width: 22px;
+  height: 22px;
+  color: #06070a;
+}
+
+@keyframes ob-tray-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* ============ TOASTS ============ */
+.obsidian-shell .ob-toasts {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.obsidian-shell .ob-toast {
+  background: rgba(10, 11, 15, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  padding: 10px 20px;
+  font-size: 12.5px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  animation: ob-toast-in 0.3s;
+  backdrop-filter: blur(22px);
+}
+
+.obsidian-shell .ob-toast.err {
+  border-color: rgba(255, 90, 80, 0.5);
+  color: #ff9a8a;
+}
+.obsidian-shell .ob-toast.ok {
+  border-color: rgba(110, 232, 140, 0.4);
+  color: #8ae8a8;
+}
+
+@keyframes ob-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+  }
+}
+.obsidian-shell .ob-toast.out {
+  opacity: 0;
+  transition: 0.4s;
+}
+
+/* ============ CONTAINER QUERIES ============ */
+@container (max-width: 740px) {
+  .obsidian-shell .ob-header {
+    padding: 20px 20px 11px;
+    gap: 8px;
+  }
+  .obsidian-shell .ob-brand {
+    min-width: 130px;
+  }
+  .obsidian-shell .ob-logo {
+    font-size: 21px;
+  }
+  .obsidian-shell .ob-wc {
+    width: 28px;
+    height: 30px;
+  }
+  .obsidian-shell .ob-model-btn {
+    font-size: 12px;
+    padding: 7px 10px;
+  }
+  .obsidian-shell .ob-view-label {
+    display: none;
+  }
+  .obsidian-shell .ob-deck-wave {
+    gap: 2.5px;
+  }
+  .obsidian-shell .ob-voice-deck {
+    gap: 10px;
+    padding: 6px 11px;
+  }
+  .obsidian-shell .ob-deck-title {
+    font-size: 12.5px;
+  }
+}
+
+@container (max-width: 580px) {
+  .obsidian-shell .ob-header {
+    flex-wrap: wrap;
+  }
+  .obsidian-shell .ob-brand {
+    flex: 1;
+  }
+  .obsidian-shell .ob-model-pill {
+    order: 3;
+    flex: 1;
+  }
+  .obsidian-shell .ob-model-btn {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .obsidian-shell .ob-win-controls {
+    gap: 1px;
+  }
+  .obsidian-shell .ob-subbar {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+  .obsidian-shell .ob-sysmon {
+    display: none;
+  }
+  .obsidian-shell .ob-pill {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+  .obsidian-shell .ob-sidebar {
+    width: 52px;
+    padding: 8px 3px 20px;
+    gap: 4px;
+  }
+  .obsidian-shell .ob-nav-btn {
+    width: 44px;
+    height: 45px;
+  }
+  .obsidian-shell .ob-nav-btn::after {
+    font-size: 8px;
+  }
+  .obsidian-shell .ob-nav-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+  .obsidian-shell .ob-voice-deck {
+    margin: 8px 10px 0;
+    gap: 9px;
+    min-height: 40px;
+    padding: 5px 10px;
+    border-radius: 13px;
+  }
+  .obsidian-shell .ob-core-button {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+  }
+  .obsidian-shell .ob-core-sphere {
+    width: 22px;
+    height: 22px;
+  }
+  .obsidian-shell .ob-core-sphere svg {
+    width: 11px;
+    height: 11px;
+  }
+  .obsidian-shell .ob-deck-title {
+    font-size: 12px;
+  }
+  .obsidian-shell .ob-deck-eyebrow {
+    font-size: 8px;
+    letter-spacing: 1px;
+    padding: 2px 6px;
+  }
+  .obsidian-shell .ob-deck-wave {
+    display: flex;
+    height: 18px;
+  }
+  .obsidian-shell .ob-chat {
+    padding: 12px 10px;
+    gap: 12px;
+  }
+  .obsidian-shell .ob-quickbar {
+    padding: 7px 9px;
+  }
+  .obsidian-shell .ob-composer {
+    padding: 9px 16px 18px 9px;
+  }
+  .obsidian-shell .ob-composer-footer {
+    font-size: 8px;
+  }
+  .obsidian-shell .ob-composer-footer span:last-child {
+    display: none;
+  }
+  .obsidian-shell .ob-input-row {
+    gap: 5px;
+  }
+  .obsidian-shell .ob-orb {
+    width: 44px;
+    height: 44px;
+  }
+  .obsidian-shell .ob-stop-btn {
+    width: 34px;
+    height: 37px;
+  }
+  .obsidian-shell .ob-input-wrap {
+    height: 44px;
+    padding: 0 4px;
+    gap: 3px;
+  }
+  .obsidian-shell .ob-input-wrap > button {
+    width: 26px;
+  }
+  .obsidian-shell .ob-send-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .obsidian-shell .ob-panel {
+    padding: 14px 10px;
+  }
+}
+
+@container (max-height: 670px) {
+  .obsidian-shell .ob-voice-deck {
+    min-height: 40px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    margin-top: 8px;
+  }
+  .obsidian-shell .ob-core-button {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+  }
+  .obsidian-shell .ob-core-sphere {
+    width: 22px;
+    height: 22px;
+  }
+  .obsidian-shell .ob-core-sphere svg {
+    width: 11px;
+    height: 11px;
+  }
+  .obsidian-shell .ob-deck-title {
+    font-size: 12px;
+  }
+  .obsidian-shell .ob-nav-btn {
+    height: 45px;
+    gap: 3px;
+  }
+  .obsidian-shell .ob-sidebar {
+    gap: 4px;
+    padding-top: 8px;
+  }
+  .obsidian-shell .ob-composer {
+    padding-top: 8px;
+    padding-bottom: 18px;
+  }
+  .obsidian-shell .ob-quickbar {
+    padding-top: 6px;
+    padding-bottom: 7px;
+  }
+}
+
+@media (max-width: 700px) {
+  .obsidian-shell .ob-win {
+    border-radius: var(--ob-window-radius);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .obsidian-shell *,
+  .obsidian-shell *::before,
+  .obsidian-shell *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Focus visible */
+.obsidian-shell button:focus-visible,
+.obsidian-shell input:focus-visible,
+.obsidian-shell select:focus-visible,
+.obsidian-shell textarea:focus-visible {
+  outline: 2px solid var(--ob-accent2);
+  outline-offset: 3px;
+}
+.obsidian-shell #prompt:focus-visible {
+  outline: 0;
+}
+.obsidian-shell .ob-win.no-side .ob-sidebar {
+  padding: 0;
+}
+.obsidian-shell .ob-nav-btn:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .obsidian-shell .ob-win,
+  .obsidian-shell .ob-msg-body,
+  .obsidian-shell .ob-voice-deck,
+  .obsidian-shell .ob-input-wrap,
+  .obsidian-shell .ob-stat,
+  .obsidian-shell .ob-skill {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* ============ GLASS TOKEN OVERRIDES (applied by accent) ============ */
+/* Inherited from :root via applyAccent() */
+
+/* Conversation-first responsive layout: the dashboard is opt-in. */
+.obsidian-shell .ob-win.no-side .ob-sidebar {
+  display: none;
+}
+.obsidian-shell .ob-sidebar {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.obsidian-shell .ob-dashboard-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.obsidian-shell .ob-dashboard-heading h3 {
+  margin: 0;
+}
+.obsidian-shell .ob-dashboard .ob-sysmon {
+  display: flex;
+}
+.obsidian-shell .ob-dashboard-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+  padding: 0;
+}
+.obsidian-shell .ob-dashboard-actions .ob-qa {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  justify-content: flex-start;
+  padding: 10px 14px;
+}
+.obsidian-shell .ob-chat {
+  min-height: 0;
+  min-width: 0;
+  container-type: size;
+  overflow-x: hidden;
+  padding: clamp(8px, 1.7cqw, 20px);
+  gap: clamp(10px, 1.6cqw, 20px);
+  mask-image: none;
+}
+.obsidian-shell .ob-msg {
+  min-width: 0;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.obsidian-shell .ob-msg.ai {
+  width: 100%;
+}
+.obsidian-shell .ob-msg.user {
+  max-width: 96%;
+}
+.obsidian-shell .ob-msg-body {
+  padding: clamp(9px, 1.5cqw, 15px);
+}
+.obsidian-shell .ob-msg-body pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.obsidian-shell .ob-msg-body table {
+  table-layout: auto;
+  overflow-wrap: anywhere;
+}
+.obsidian-shell .ob-msg-artifact {
+  width: 100%;
+  min-width: 0;
+}
+.obsidian-shell .ob-msg-image {
+  width: 100%;
+  height: auto;
+  max-height: max(90px, min(calc(100cqh - 60px), 95cqw));
+  object-fit: contain;
+}
+.obsidian-shell .ob-gallery-card {
+  flex-basis: min(100%, max(260px, 76%));
+}
+.obsidian-shell .ob-gallery-card img {
+  height: clamp(90px, min(calc(100cqh - 116px), 82cqw), 1000px);
+  object-fit: contain;
+}
+.obsidian-shell .ob-gallery-card figcaption > span:first-child {
+  -webkit-line-clamp: 3;
+}
+.obsidian-shell .ob-svg-stage {
+  max-height: max(100px, calc(100cqh - 54px));
+  padding: clamp(8px, 1.5cqw, 18px);
+}
+.obsidian-shell .ob-svg-stage svg {
+  min-width: 0;
+  max-height: max(90px, calc(100cqh - 100px));
+  width: 100%;
+  height: auto;
+}
+@container (max-height: 460px) {
+  .obsidian-shell .ob-voice-deck {
+    margin-top: 4px;
+    min-height: 32px;
+  }
+  .obsidian-shell .ob-composer {
+    padding-top: 6px;
+    padding-bottom: 10px;
+  }
+  .obsidian-shell .ob-composer-footer {
+    display: none;
+  }
+}
+
+/* Minimal voice composer: steady monochrome state, no animated rings. */
+.obsidian-shell .ob-header {
+  padding: clamp(10px, 1.7cqw, 18px) clamp(12px, 2.2cqw, 24px);
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.obsidian-shell .ob-brand {
+  flex: 1;
+  min-width: 0;
+}
+.obsidian-shell .ob-win-controls {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.obsidian-shell .ob-composer {
+  padding: 8px clamp(10px, 2cqw, 20px) 12px;
+}
+.obsidian-shell .ob-input-row {
+  gap: 6px;
+}
+.obsidian-shell .ob-input-wrap {
+  height: 42px;
+}
+.obsidian-shell .ob-orb {
+  width: 42px;
+  height: 42px;
+  animation: none;
+  transition:
+    background 0.16s,
+    color 0.16s,
+    border-color 0.16s;
+  transform: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.obsidian-shell .ob-orb::before,
+.obsidian-shell .ob-orb::after {
+  content: none;
+  animation: none;
+}
+.obsidian-shell .ob-orb:hover,
+.obsidian-shell .ob-orb:active {
+  transform: none;
+}
+.obsidian-shell .ob-orb.mic-inactive {
+  background: rgba(8, 10, 14, 0.76);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #a8adb8;
+}
+.obsidian-shell .ob-orb.mic-active {
+  background: #e1e5eb;
+  border-color: #e1e5eb;
+  color: #11141b;
+}
+.obsidian-shell .ob-orb svg {
+  color: currentColor;
+  width: 18px;
+  height: 18px;
+}
+.obsidian-shell .ob-stop-btn {
+  width: 38px;
+  height: 42px;
+}
+.obsidian-shell .ob-orb:focus-visible {
+  outline-offset: 2px;
+}
+@container (max-width: 440px) {
+  .obsidian-shell .ob-header {
+    padding: 10px 12px;
+    gap: 5px;
+  }
+  .obsidian-shell .ob-brand {
+    gap: 7px;
+  }
+  .obsidian-shell .ob-logo {
+    font-size: 20px;
+  }
+  .obsidian-shell .ob-brand-orb {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+  }
+  .obsidian-shell .ob-win-controls {
+    gap: 1px;
+  }
+  .obsidian-shell .ob-wc {
+    width: 24px;
+    height: 24px;
+  }
+  .obsidian-shell .ob-composer {
+    padding: 7px 10px 10px;
+  }
+}
+
+.obsidian-shell .ob-maximized .ob-header {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  cursor: default;
+}
+.obsidian-shell .ob-rz[hidden] {
+  display: none;
+}
+
+/* Keep the current image independent of conversation scroll in maximized mode. */
+.obsidian-shell #view-chat.ob-split-chat.active {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
+}
+.obsidian-shell .ob-split-chat > .ob-chat {
+  grid-column: 1;
+  grid-row: 1;
+  height: 100%;
+  min-height: 0;
+}
+.obsidian-shell .ob-split-chat > .ob-composer {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+}
+.obsidian-shell .ob-image-viewer {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: clamp(12px, 1.6cqw, 24px);
+  border-left: 1px solid var(--ob-line);
+  background: rgba(0, 0, 0, 0.12);
+}
+.obsidian-shell .ob-viewer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.obsidian-shell .ob-viewer-count {
+  font-size: 12px;
+  color: var(--ob-muted);
+  font-variant-numeric: tabular-nums;
+}
+.obsidian-shell .ob-viewer-nav {
+  display: flex;
+  gap: 6px;
+}
+.obsidian-shell .ob-viewer-nav button {
+  width: 34px;
+  height: 30px;
+  border: 1px solid var(--ob-line2);
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+}
+.obsidian-shell .ob-viewer-nav button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.obsidian-shell .ob-viewer-image {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--ob-line);
+  border-radius: 12px;
+}
+.obsidian-shell .ob-viewer-image img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.obsidian-shell .ob-viewer-caption {
+  flex-shrink: 0;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.obsidian-shell .ob-viewer-caption .ob-source-url {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.obsidian-shell .ob-viewer-thumbnails {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+.obsidian-shell .ob-viewer-thumbnails button {
+  flex: 0 0 72px;
+  height: 54px;
+  padding: 3px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--ob-line);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.obsidian-shell .ob-viewer-thumbnails button[aria-pressed="true"] {
+  border-color: var(--ob-accent);
+}
+.obsidian-shell .ob-viewer-thumbnails img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+/* Fully rounded IGRIS input pill. */
+.obsidian-shell .ob-input-wrap {
+  border-radius: 999px;
+  padding-inline: 12px 8px;
+}
+.obsidian-shell .ob-input-wrap > button {
+  border-radius: 50%;
+}
+.obsidian-shell #prompt {
+  min-width: 0;
+}
+
+/* On-demand local 3D artifacts; no continuously running animation loop. */
+.obsidian-shell .ob-scene3d {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid rgba(148, 190, 219, 0.24);
+  border-radius: 12px;
+  background: rgba(16, 23, 34, 0.75);
+  min-width: 0;
+}
+.obsidian-shell .ob-scene3d-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.obsidian-shell .ob-scene3d-header strong {
+  overflow-wrap: anywhere;
+}
+.obsidian-shell .ob-scene3d p {
+  color: var(--ob-muted);
+  font-size: 12px;
+  margin: 8px 0;
+}
+.obsidian-shell .ob-scene3d-stage {
+  width: 100%;
+  height: clamp(180px, 35vh, 420px);
+  overflow: hidden;
+  border-radius: 8px;
+  margin: 8px 0;
+  touch-action: none;
+}
+.obsidian-shell .ob-scene3d-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.obsidian-shell .ob-scene3d-controls,
+.obsidian-shell .ob-scene3d-legend {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.obsidian-shell .ob-scene3d-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ob-muted);
+}
+.obsidian-shell .ob-scene3d-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Share the space between the title bar and composer in a fixed 2:1 ratio. */
+.obsidian-shell #view-chat.ob-pinned-chat.active {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 2fr) minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.obsidian-shell .ob-pinned-chat > .ob-image-viewer {
+  grid-area: 1 / 1;
+  border-left: none;
+  border-bottom: 1px solid var(--ob-line);
+  gap: 5px;
+  padding: 6px 10px;
+}
+.obsidian-shell .ob-pinned-chat > .ob-chat {
+  grid-area: 2 / 1;
+  overflow-y: auto;
+}
+.obsidian-shell .ob-pinned-chat > .ob-composer {
+  grid-area: 3 / 1;
+  min-width: 0;
+}
+.obsidian-shell .ob-pinned-chat .ob-viewer-thumbnails {
+  display: none;
+}
+.obsidian-shell .ob-pinned-chat .ob-viewer-caption span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+}

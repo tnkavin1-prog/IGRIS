@@ -5,50 +5,84 @@
  * - Supports instant cancellation / interruption clearing.
  */
 
+import { AdaptiveVoiceDetector, type AudioFrameMetadata } from '../main/audio-timeline.js';
+
+interface WorkletFrame {
+  samples: Float32Array;
+  endFrame: number;
+}
+
+/** Streaming windowed-sinc downsampler; the fixed lookahead is under 1 ms at 44.1/48 kHz. */
 class StreamingResampler {
   private carry = new Float32Array(0);
   private readPosition = 0;
-
+  private primed = false;
+  private readonly radius = 24;
+  private readonly phases = new Map<number, Float64Array>();
   constructor(
     private readonly fromRate: number,
     private readonly toRate: number,
   ) {}
-
   get passthrough(): boolean {
     return this.fromRate === this.toRate;
   }
 
+  private kernel(phase: number): Float64Array {
+    const cached = this.phases.get(phase);
+    if (cached) return cached;
+    const fraction = phase / 512;
+    const cutoff = 0.45 * Math.min(1, this.toRate / this.fromRate);
+    const weights = new Float64Array(2 * this.radius + 1);
+    let sum = 0;
+    for (let k = -this.radius; k <= this.radius; k++) {
+      const x = k - fraction;
+      const u = Math.abs(x) / this.radius;
+      const window =
+        u >= 1 ? 0 : 0.42 + 0.5 * Math.cos(Math.PI * u) + 0.08 * Math.cos(2 * Math.PI * u);
+      const sinc =
+        Math.abs(x) < 1e-10 ? 2 * cutoff : Math.sin(2 * Math.PI * cutoff * x) / (Math.PI * x);
+      const value = window * sinc;
+      weights[k + this.radius] = value;
+      sum += value;
+    }
+    for (let i = 0; i < weights.length; i++) weights[i] = weights[i]! / sum;
+    this.phases.set(phase, weights);
+    return weights;
+  }
+
   process(input: Float32Array): Float32Array {
-    if (this.passthrough) return input;
-    if (input.length === 0) return new Float32Array(0);
-
+    if (this.passthrough || !input.length) return input;
+    if (!this.primed) {
+      this.carry = new Float32Array(this.radius).fill(input[0] ?? 0);
+      this.readPosition = this.radius;
+      this.primed = true;
+    }
     const combined = new Float32Array(this.carry.length + input.length);
-    combined.set(this.carry, 0);
+    combined.set(this.carry);
     combined.set(input, this.carry.length);
-
     const ratio = this.fromRate / this.toRate;
-    const available = combined.length;
-    const outputLength = Math.max(0, Math.floor((available - 1 - this.readPosition) / ratio));
-    const out = new Float32Array(outputLength);
+    const values: number[] = [];
     let position = this.readPosition;
-    for (let i = 0; i < outputLength; i += 1) {
-      const index = Math.floor(position);
-      const fraction = position - index;
-      const a = combined[index] ?? 0;
-      const b = combined[index + 1] ?? a;
-      out[i] = a + (b - a) * fraction;
+    while (Math.floor(position) + this.radius < combined.length) {
+      const center = Math.floor(position);
+      const phase = Math.min(511, Math.floor((position - center) * 512));
+      const weights = this.kernel(phase);
+      let sample = 0;
+      for (let k = 0; k < weights.length; k++)
+        sample += weights[k]! * combined[center - this.radius + k]!;
+      values.push(sample);
       position += ratio;
     }
-
-    const consumed = Math.floor(position);
+    const consumed = Math.max(0, Math.floor(position) - this.radius);
     this.carry = combined.slice(consumed);
     this.readPosition = position - consumed;
-    return out;
+    return Float32Array.from(values);
   }
 
   reset(): void {
     this.carry = new Float32Array(0);
     this.readPosition = 0;
+    this.primed = false;
   }
 }
 
@@ -59,6 +93,7 @@ export class AudioController {
   private captureNode: AudioWorkletNode | null = null;
   private resampler: StreamingResampler | null = null;
   private nextPlayTime = 0;
+  private playbackBlocked = false;
   private activeSources: AudioBufferSourceNode[] = [];
   private outputGain: GainNode | null = null;
   private outputVolume = 0.5;
@@ -68,13 +103,25 @@ export class AudioController {
   private captureStart: Promise<boolean> | null = null;
   public lastError: string | null = null;
   public onError: ((message: string) => void) | null = null;
-  private onChunkCallback: ((base64Pcm: string) => void) | null = null;
+  private onChunkCallback: ((base64Pcm: string, metadata?: AudioFrameMetadata) => void) | null =
+    null;
+  private streamId: string | null = null;
+  private sequence = 0;
+  private sampleOffset = 0;
+  private vad = new AdaptiveVoiceDetector();
+  public voiceActivity = { speaking: false, rms: 0, noiseFloor: 0.004 };
+  public setStreamId(id: string): void {
+    this.streamId = id;
+    this.sequence = 0;
+    this.sampleOffset = 0;
+    this.vad = new AdaptiveVoiceDetector();
+  }
 
-  constructor(onChunk?: (base64Pcm: string) => void) {
+  constructor(onChunk?: (base64Pcm: string, metadata?: AudioFrameMetadata) => void) {
     if (onChunk) this.onChunkCallback = onChunk;
   }
 
-  public setOnChunk(fn: (base64Pcm: string) => void): void {
+  public setOnChunk(fn: (base64Pcm: string, metadata?: AudioFrameMetadata) => void): void {
     this.onChunkCallback = fn;
   }
 
@@ -124,15 +171,37 @@ export class AudioController {
         numberOfOutputs: 1,
         outputChannelCount: [1],
       });
-      this.captureNode.port.onmessage = (e: MessageEvent<Float32Array>) => {
-        if (!this.isCapturing) return;
-        const resampled = this.resampler ? this.resampler.process(e.data) : e.data;
+      this.captureNode.port.onmessage = (e: MessageEvent<WorkletFrame | Float32Array>) => {
+        if (!this.isCapturing || generation !== this.captureGeneration) return;
+        const frame = e.data instanceof Float32Array ? null : e.data;
+        const samples = frame ? frame.samples : (e.data as Float32Array);
+        if (
+          !(samples instanceof Float32Array) ||
+          (this.streamId && (!frame || !Number.isSafeInteger(frame.endFrame)))
+        )
+          return;
+        const resampled = this.resampler ? this.resampler.process(samples) : samples;
         if (resampled.length === 0) return;
 
+        this.voiceActivity = this.vad.observe(resampled);
         const pcm16 = this.float32ToInt16(resampled);
         const base64 = this.arrayBufferToBase64(pcm16.buffer);
         if (this.onChunkCallback) {
-          this.onChunkCallback(base64);
+          if (this.streamId && frame) {
+            // Map the audio render clock to local wall time; capture time is not IPC arrival time.
+            const capturedAtMs =
+              Date.now() - Math.max(0, context.currentTime - frame.endFrame / inRate) * 1000;
+            const metadata = {
+              streamId: this.streamId,
+              sequence: this.sequence++,
+              sampleOffset: this.sampleOffset,
+              sampleCount: resampled.length,
+              capturedAtMs,
+              speaking: this.voiceActivity.speaking,
+            };
+            this.sampleOffset += resampled.length;
+            this.onChunkCallback(base64, metadata);
+          } else this.onChunkCallback(base64);
         }
       };
 
@@ -174,6 +243,8 @@ export class AudioController {
 
   public stopCapture(): void {
     this.captureGeneration++;
+    this.streamId = null;
+    this.voiceActivity = { speaking: false, rms: 0, noiseFloor: 0.004 };
     this.captureStart = null;
     this.isCapturing = false;
     if (this.resampler) {
@@ -259,7 +330,16 @@ export class AudioController {
     }
   }
 
+  public playbackClock(): { now: number; end: number } {
+    const now = performance.now() / 1000;
+    const context = this.audioCtxOut;
+    const remaining =
+      context?.state === 'running' ? Math.max(0, this.nextPlayTime - context.currentTime) : 0;
+    return { now, end: now + remaining };
+  }
+
   public playChunk(base64Pcm: string): void {
+    if (this.playbackBlocked) return;
     const context = this.ensurePlaybackContext();
     if (!context) return;
 
@@ -270,6 +350,15 @@ export class AudioController {
     }
 
     try {
+      // 24 kHz PCM16: 48,000 bytes per second; reject an excessive backlog before allocating a buffer.
+      const queuedSeconds = Math.max(0, this.nextPlayTime - context.currentTime);
+      const approximateSeconds = Math.floor((base64Pcm.length * 3) / 4) / 48000;
+      if (queuedSeconds + approximateSeconds > 30 || this.activeSources.length >= 2048) {
+        this.clearPlayback();
+        this.playbackBlocked = true;
+        this.onError?.('Audio playback exceeded its buffer limit. Reconnect voice to continue.');
+        return;
+      }
       const arrayBuffer = this.base64ToArrayBuffer(base64Pcm);
       const int16Array = new Int16Array(arrayBuffer);
       const float32Array = new Float32Array(int16Array.length);
@@ -306,6 +395,7 @@ export class AudioController {
   }
 
   public clearPlayback(): void {
+    this.playbackBlocked = false;
     for (const source of this.activeSources) {
       try {
         source.stop();

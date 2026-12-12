@@ -125,9 +125,13 @@ function headerValue(
 
 export type OriginDecision = 'allow' | 'reject-web' | 'native';
 
+// Derived from the checked-in Chrome manifest's public key. A separate
+// shared-secret check remains mandatory for high-impact native dispatch.
+export const BUNDLED_EXTENSION_ORIGIN = 'chrome-extension://hhbdkheccnmpbdadhhppbemcjkaimlob';
+
 /**
  * Classify a request's Origin header for the loopback control API.
- * - `chrome-extension://…` → first-party surface, allowed without a token.
+ * - Exact bundled extension origin → allowed for low-impact HUD summon/focus.
  * - Any http(s)/other web origin → rejected outright (browser always attaches
  *   a truthful Origin to cross-origin fetches, so web pages cannot bypass).
  * - No Origin header → native client (scripts, curl, the HUD itself).
@@ -138,7 +142,7 @@ export function classifyOrigin(origin: string | undefined): OriginDecision {
   // only present when the peer explicitly sent one, so treat it as hostile.
   if (origin === undefined) return 'native';
   if (!origin.trim()) return 'reject-web';
-  if (/^chrome-extension:\/\//i.test(origin)) return 'allow';
+  if (origin === BUNDLED_EXTENSION_ORIGIN) return 'allow';
   if (/^https?:\/\//i.test(origin)) return 'reject-web';
   return 'reject-web';
 }

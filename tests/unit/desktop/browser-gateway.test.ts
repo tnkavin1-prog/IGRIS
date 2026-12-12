@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   BrowserGateway,
   NEW_TAB_URL,
+  isChromeProfilePicker,
+  isSafeChromeProfileDirectory,
   normalizeBrowserUrl,
+  readChromeLastUsedProfile,
+  type BrowserGatewayDeps,
 } from '../../../apps/desktop-hud/src/main/browser-gateway.js';
 import type { CDPClient } from '../../../apps/desktop-hud/src/main/cdp-client.js';
 import type { AppManagerService } from '../../../apps/desktop-hud/src/main/app-manager.js';
@@ -14,6 +21,15 @@ const chromeWindow: WindowItem = {
   title: 'Existing tab - Google Chrome',
   processName: 'chrome',
   pid: 420,
+  isVisible: true,
+  isIconic: false,
+};
+
+const pickerWindow: WindowItem = {
+  hwnd: 264014,
+  title: 'Google Chrome',
+  processName: 'chrome',
+  pid: 14272,
   isVisible: true,
   isIconic: false,
 };
@@ -59,13 +75,188 @@ function harness(options: { debug?: boolean; windows?: WindowItem[]; tabCounts?:
     nativeInput: input as unknown as NativeInputService,
     isDebugPortAlive: async () => options.debug ?? false,
     resolveChromeExe: async () => 'C:/Chrome/chrome.exe',
+    resolveChromeProfile: async () => 'Profile 2',
     spawnImpl,
     sleep: async () => undefined,
   });
   return { gateway, cdp, apps, input, spawnImpl };
 }
 
+function makeGateway(
+  harnessed: ReturnType<typeof harness>,
+  extra: Partial<BrowserGatewayDeps> = {},
+): BrowserGateway {
+  return new BrowserGateway({
+    cdpClient: harnessed.cdp as unknown as CDPClient,
+    appManager: harnessed.apps as unknown as AppManagerService,
+    nativeInput: harnessed.input as unknown as NativeInputService,
+    spawnImpl: harnessed.spawnImpl,
+    resolveChromeExe: async () => 'C:/Chrome/chrome.exe',
+    resolveChromeProfile: async () => 'Profile 2',
+    sleep: async () => undefined,
+    ...extra,
+  });
+}
+
 describe('BrowserGateway', () => {
+  it('restores a hidden Chrome main window before launching another process', async () => {
+    const { apps, cdp, input, spawnImpl } = harness({ windows: [] });
+    const recovery = vi.fn(async () => ({
+      status: 'recovered' as const,
+      hwnd: 42,
+      pid: 420,
+      windowTitle: 'Google Chrome',
+    }));
+    const gateway = new BrowserGateway({
+      cdpClient: cdp as any,
+      appManager: apps as any,
+      nativeInput: input as any,
+      recoverHiddenChrome: recovery,
+      spawnImpl,
+      resolveChromeExe: async () => null,
+    });
+    expect(await gateway.focusOrLaunch()).toMatchObject({
+      success: true,
+      verified: true,
+      strategy: 'ui-attach',
+      windowTitle: 'Google Chrome',
+    });
+    expect(recovery).toHaveBeenCalledTimes(1);
+    expect(spawnImpl).not.toHaveBeenCalled();
+  });
+  it('does not launch or send keys when hidden window recovery is ambiguous', async () => {
+    const { apps, cdp, input, spawnImpl } = harness({ windows: [] });
+    const recovery = vi.fn(async () => ({
+      status: 'blocked' as const,
+      error: 'Multiple hidden windows',
+    }));
+    const gateway = new BrowserGateway({
+      cdpClient: cdp as any,
+      appManager: apps as any,
+      nativeInput: input as any,
+      recoverHiddenChrome: recovery,
+      spawnImpl,
+      resolveChromeExe: async () => null,
+    });
+    expect(await gateway.focusOrLaunch()).toMatchObject({
+      success: false,
+      verified: false,
+      error: 'Multiple hidden windows',
+    });
+    expect(recovery).toHaveBeenCalledTimes(1);
+    expect(spawnImpl).not.toHaveBeenCalled();
+    expect(input.sendHotkey).not.toHaveBeenCalled();
+  });
+  it('restores a hidden Chrome window instead of launching when opening a tab', async () => {
+    let windows: WindowItem[] = [];
+    const harnessed = harness({ windows: [] });
+    harnessed.apps.listRunningWindows.mockImplementation(async () => windows);
+    const recovery = vi.fn(async () => {
+      windows = [chromeWindow];
+      return {
+        status: 'recovered' as const,
+        hwnd: 42,
+        pid: 420,
+        windowTitle: 'Google Chrome',
+      };
+    });
+    const gateway = makeGateway(harnessed, { recoverHiddenChrome: recovery });
+
+    const result = await gateway.openTab('example.com');
+
+    expect(result).toMatchObject({
+      success: true,
+      strategy: 'ui-attach',
+      windowTitle: 'Existing tab - Google Chrome',
+    });
+    expect(result.message).toContain('Exactly one new Chrome tab was observed');
+    expect(recovery).toHaveBeenCalledTimes(1);
+    expect(harnessed.spawnImpl).not.toHaveBeenCalled();
+    expect(harnessed.input.sendHotkey.mock.calls.map((call) => call[0])).toEqual([
+      'Ctrl+T',
+      'Enter',
+    ]);
+  });
+
+  it('refuses to open a tab when hidden Chrome recovery is ambiguous', async () => {
+    const harnessed = harness({ windows: [] });
+    const gateway = makeGateway(harnessed, {
+      recoverHiddenChrome: async () => ({
+        status: 'blocked',
+        error: 'Ambiguous hidden Chrome windows',
+      }),
+    });
+
+    const result = await gateway.openTab();
+
+    expect(result).toMatchObject({
+      success: false,
+      verified: false,
+      error: 'Ambiguous hidden Chrome windows',
+    });
+    expect(harnessed.spawnImpl).not.toHaveBeenCalled();
+    expect(harnessed.input.sendHotkey).not.toHaveBeenCalled();
+  });
+
+  it('recovers a hidden Chrome singleton while waiting for a launched window', async () => {
+    let windows: WindowItem[] = [];
+    let clock = 0;
+    const harnessed = harness({ windows: [] });
+    harnessed.apps.listRunningWindows.mockImplementation(async () => windows);
+    const recovery = vi.fn(async () => {
+      // The first lookup (before spawning) sees no hidden window; the second
+      // lookup during the launch wait finds the hidden singleton.
+      if (recovery.mock.calls.length === 1) return { status: 'absent' as const };
+      windows = [chromeWindow];
+      return {
+        status: 'recovered' as const,
+        hwnd: 42,
+        pid: 420,
+        windowTitle: 'Google Chrome',
+      };
+    });
+
+    const gateway = makeGateway(harnessed, {
+      recoverHiddenChrome: recovery,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+    });
+
+    const result = await gateway.openTab();
+
+    expect(result).toMatchObject({
+      success: true,
+      strategy: 'ui-attach',
+      windowTitle: 'Existing tab - Google Chrome',
+    });
+    expect(result.message).toContain('Restored an existing hidden Chrome window');
+    expect(harnessed.spawnImpl).toHaveBeenCalledTimes(1);
+    expect(recovery).toHaveBeenCalledTimes(2);
+    expect(harnessed.input.sendHotkey).toHaveBeenCalledWith('Ctrl+T');
+  });
+
+  it('stops a blind launch wait at the deadline without spawning twice', async () => {
+    let clock = 0;
+    const harnessed = harness({ windows: [] });
+    harnessed.apps.listRunningWindows.mockImplementation(async () => []);
+    const gateway = makeGateway(harnessed, {
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+    });
+
+    const result = await gateway.openTab();
+
+    expect(result).toMatchObject({ success: false, strategy: 'launch', verified: false });
+    expect(result.error).toContain('no visible browser window appeared within 25 seconds');
+    expect(result.error).toContain('No second Chrome process was launched');
+    expect(harnessed.spawnImpl).toHaveBeenCalledTimes(1);
+    expect(harnessed.input.sendHotkey).not.toHaveBeenCalled();
+  });
+
   it('normalizes an empty request to a blank new tab', () => {
     expect(normalizeBrowserUrl()).toBe(NEW_TAB_URL);
     expect(normalizeBrowserUrl('example.com')).toBe('https://example.com');
@@ -196,9 +387,107 @@ describe('BrowserGateway', () => {
 
     expect(result).toMatchObject({ success: true, strategy: 'launch' });
     expect(spawnImpl).toHaveBeenCalledTimes(1);
-    expect(spawnImpl).toHaveBeenCalledWith('C:/Chrome/chrome.exe', []);
+    expect(spawnImpl).toHaveBeenCalledWith('C:/Chrome/chrome.exe', [
+      '--profile-directory=Profile 2',
+      '--new-window',
+      NEW_TAB_URL,
+    ]);
     expect(spawnImpl.mock.calls[0]?.[1]).not.toContain('--remote-debugging-port=9222');
     expect(input.sendHotkey).not.toHaveBeenCalled();
+  });
+
+  it('treats the profile picker as absent and launches a real browser window', async () => {
+    let windows: WindowItem[] = [pickerWindow];
+    const harnessed = harness({ windows: [pickerWindow] });
+    harnessed.apps.listRunningWindows.mockImplementation(async () => windows);
+    harnessed.spawnImpl.mockImplementation(() => {
+      windows = [pickerWindow, chromeWindow];
+    });
+    const gateway = makeGateway(harnessed);
+
+    const result = await gateway.openTab();
+
+    expect(result).toMatchObject({ success: true, strategy: 'launch', verified: true });
+    expect(harnessed.spawnImpl).toHaveBeenCalledWith('C:/Chrome/chrome.exe', [
+      '--profile-directory=Profile 2',
+      '--new-window',
+      NEW_TAB_URL,
+    ]);
+    // Ctrl+T into the picker would be a silent no-op reported as success.
+    expect(harnessed.input.sendHotkey).not.toHaveBeenCalled();
+    expect(harnessed.apps.focusWindow).not.toHaveBeenCalledWith(pickerWindow.hwnd);
+  });
+
+  it('does not focus the profile picker when asked to focus or launch Chrome', async () => {
+    let windows: WindowItem[] = [pickerWindow];
+    const harnessed = harness({ windows: [pickerWindow] });
+    harnessed.apps.listRunningWindows.mockImplementation(async () => windows);
+    harnessed.spawnImpl.mockImplementation(() => {
+      windows = [pickerWindow, chromeWindow];
+    });
+    const gateway = makeGateway(harnessed);
+
+    const result = await gateway.focusOrLaunch();
+
+    expect(result).toMatchObject({ success: true, strategy: 'launch', verified: true });
+    expect(harnessed.spawnImpl).toHaveBeenCalledWith('C:/Chrome/chrome.exe', [
+      '--profile-directory=Profile 2',
+      '--new-window',
+      NEW_TAB_URL,
+    ]);
+    expect(harnessed.apps.focusWindow).not.toHaveBeenCalledWith(pickerWindow.hwnd);
+  });
+
+  it('omits the profile switch when no last-used profile can be read', async () => {
+    let windows: WindowItem[] = [];
+    const harnessed = harness({ windows: [] });
+    harnessed.apps.listRunningWindows.mockImplementation(async () => windows);
+    harnessed.spawnImpl.mockImplementation(() => {
+      windows = [chromeWindow];
+    });
+    const gateway = makeGateway(harnessed, { resolveChromeProfile: async () => null });
+
+    const result = await gateway.openTab();
+
+    expect(result).toMatchObject({ success: true, strategy: 'launch' });
+    expect(harnessed.spawnImpl).toHaveBeenCalledWith('C:/Chrome/chrome.exe', [
+      '--new-window',
+      NEW_TAB_URL,
+    ]);
+  });
+
+  it('reads and validates the last-used Chrome profile from Local State', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'igris-chrome-profile-'));
+    try {
+      const statePath = join(directory, 'Local State');
+      await writeFile(statePath, JSON.stringify({ profile: { last_used: 'Profile 2' } }));
+      expect(await readChromeLastUsedProfile(directory)).toBe('Profile 2');
+
+      await writeFile(
+        statePath,
+        JSON.stringify({ profile: { last_used: '..\\..\\Windows\\System32' } }),
+      );
+      expect(await readChromeLastUsedProfile(directory)).toBeNull();
+
+      await writeFile(statePath, '{not json');
+      expect(await readChromeLastUsedProfile(directory)).toBeNull();
+      expect(await readChromeLastUsedProfile(join(directory, 'missing'))).toBeNull();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('recognizes only the exact profile picker title as a picker', () => {
+    expect(isChromeProfilePicker(pickerWindow)).toBe(true);
+    expect(isChromeProfilePicker(chromeWindow)).toBe(false);
+    expect(isChromeProfilePicker({ ...pickerWindow, title: 'Google Chrome - Settings' })).toBe(
+      false,
+    );
+    expect(isChromeProfilePicker({ ...pickerWindow, processName: 'msedge' })).toBe(false);
+    expect(isSafeChromeProfileDirectory('Profile 2')).toBe(true);
+    expect(isSafeChromeProfileDirectory('')).toBe(false);
+    expect(isSafeChromeProfileDirectory('../escape')).toBe(false);
+    expect(isSafeChromeProfileDirectory('Profile\n2')).toBe(false);
   });
 
   it('re-observes targets after an ambiguous CDP result instead of retrying', async () => {
@@ -225,7 +514,12 @@ describe('BrowserGateway', () => {
 
     const result = await gateway.closeTab('tab-123');
 
-    expect(result).toMatchObject({ success: true, strategy: 'cdp', tabId: 'tab-123', verified: true });
+    expect(result).toMatchObject({
+      success: true,
+      strategy: 'cdp',
+      tabId: 'tab-123',
+      verified: true,
+    });
     expect(cdp.closeTab).toHaveBeenCalledWith('tab-123');
   });
 

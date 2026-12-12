@@ -28,6 +28,8 @@ describe('AgenticWorkflowEngine', () => {
     });
     vi.spyOn(cdpClient, 'navigate').mockResolvedValue({ ok: true, url: 'https://www.google.com' });
     vi.spyOn(cdpClient, 'readPage').mockResolvedValue({
+      tabId: 'tab_test_1',
+      controls: [],
       title: 'Google Search',
       url: 'https://www.google.com',
       text: 'Sample text excerpt',
@@ -49,6 +51,61 @@ describe('AgenticWorkflowEngine', () => {
     });
   });
 
+  it('verifies an explicit browser tab against fresh page evidence and refuses mismatches or unsupported checks', async () => {
+    const action = (params: Record<string, unknown>) =>
+      (engine as any).executeStepAction({ actionType: 'verify_condition', params });
+    await expect(
+      action({ kind: 'browser_text_contains', tabId: 'tab_test_1', expected: 'Sample text' }),
+    ).resolves.toMatchObject({ verified: true });
+    expect(cdpClient.readPage).toHaveBeenLastCalledWith('tab_test_1');
+    await expect(
+      action({ kind: 'browser_text_contains', tabId: 'tab_test_1', expected: 'not present' }),
+    ).rejects.toThrow('Verification failed');
+    await expect(action({ kind: 'unknown', expected: 'anything' })).rejects.toThrow('Unsupported');
+  });
+  it('does not report a rejected browser click as a completed step', async () => {
+    vi.spyOn(cdpClient, 'click').mockResolvedValue(false);
+    await expect(
+      (engine as any).executeStepAction({
+        actionType: 'browser_click',
+        params: { selector: '#fixture', tabId: 'tab_test_1' },
+      }),
+    ).rejects.toThrow('Browser click');
+    expect(cdpClient.click).toHaveBeenCalledWith('#fixture', 'tab_test_1');
+  });
+  it('semantic workflows stop after an unverified rename, without executing the next mutation', async () => {
+    const renameGoogleDoc = vi
+      .fn()
+      .mockResolvedValue({ success: false, verified: false, error: 'Not confirmed' });
+    const setField = vi.fn();
+    const safe = new AgenticWorkflowEngine({
+      cdpClient,
+      nativeInput,
+      computerVision,
+      appManager,
+      semanticDesktop: { renameGoogleDoc, setField } as any,
+    });
+    safe.setAutoApprove(true);
+    const task = safe.createTask('Rename then edit', [
+      {
+        description: 'Rename',
+        actionType: 'semantic_rename_google_doc',
+        params: { oldTitle: 'Copy English', newTitle: 'English' },
+      },
+      {
+        description: 'Edit',
+        actionType: 'semantic_set_field',
+        params: { windowTitle: 'Target', controlName: 'Field', oldValue: 'a', newValue: 'b' },
+      },
+    ]);
+    await safe.startTask(task.id);
+    await vi.waitFor(() => expect(safe.getCurrentTask()?.status).toBe('failed'));
+    expect(renameGoogleDoc).toHaveBeenCalledTimes(1);
+    expect(setField).not.toHaveBeenCalled();
+    await expect(
+      (safe as any).executeStepAction({ actionType: 'computer_type', params: { text: 'wrong' } }),
+    ).rejects.toThrow('Unbound legacy');
+  });
   it('decomposes goal into structured multi-step actions', () => {
     const notepadSteps = engine.decomposeGoal('Open Notepad and write project summary');
     expect(notepadSteps.length).toBeGreaterThanOrEqual(3);
@@ -298,7 +355,7 @@ describe('AgenticWorkflowEngine', () => {
       expect(cur?.status).toBe('completed');
       expect(writeSpy).toHaveBeenCalledWith('Verified AI benchmark data 2026');
       expect(readSpy).toHaveBeenCalled();
-      expect(clipboardService.readText()).toBe('Verified AI benchmark data 2026');
+      expect(await clipboardService.readText()).toBe('Verified AI benchmark data 2026');
     });
   });
 
@@ -315,7 +372,7 @@ describe('AgenticWorkflowEngine', () => {
       });
       expect(steps[0]?.params.params).toMatchObject({
         filePath: join(TEMP_DIR, 'doc.docx'),
-        title: 'Gematron Autonomous Doc',
+        title: 'IGRIS Autonomous Doc',
         content: goal,
       });
       expect(steps[1]?.actionType).toBe('computer_screenshot');
@@ -397,7 +454,7 @@ describe('AgenticWorkflowEngine', () => {
             action: 'createWordDoc',
             params: {
               filePath: join(TEMP_DIR, 'doc.docx'),
-              title: 'Gematron Autonomous Doc',
+              title: 'IGRIS Autonomous Doc',
               content: 'Autonomous skill execution',
             },
           },

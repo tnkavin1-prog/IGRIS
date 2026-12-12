@@ -58,9 +58,7 @@ export function ClassicHUD({
   const label = statusLabel(status);
   const [draft, setDraft] = useState('');
 
-  const lastUser = [...conversation]
-    .filter((m) => m.kind === 'user' && m.text)
-    .pop()?.text;
+  const lastUser = [...conversation].filter((m) => m.kind === 'user' && m.text).pop()?.text;
   const lastAssistant = [...conversation]
     .filter((m) => m.kind === 'assistant' && m.text)
     .pop()?.text;
@@ -81,8 +79,7 @@ export function ClassicHUD({
     >
       <div className="classic-bar app-drag-region">
         <div className="classic-brand">
-          <span className="classic-dot" />{' '}
-          <b>GEMETRON</b>
+          <span className="classic-dot" /> <b>IGRIS</b>
           <span className="classic-divider">|</span>{' '}
           <span className="classic-model">{settings.modelId || 'Gemini 3.8'}</span>
         </div>
@@ -106,7 +103,7 @@ export function ClassicHUD({
       <div className="classic-body">
         <div className="classic-chat">
           {conversation.length === 0 ? (
-            <div className="classic-empty">Gemetron · ready</div>
+            <div className="classic-empty">IGRIS · ready</div>
           ) : (
             conversation.map((m, i) => (
               <div
@@ -114,34 +111,30 @@ export function ClassicHUD({
                 className={`classic-msg ${m.kind}`}
                 style={{ animationDelay: `${i * 20}ms` }}
               >
-                <span className="classic-msg-kind">{m.kind === 'user' ? '>' : '<'}</span>{' '}
-                {m.text}
+                <span className="classic-msg-kind">{m.kind === 'user' ? '>' : '<'}</span> {m.text}
               </div>
             ))
           )}
-          {exportNotice && (
-            <div className="classic-msg system">{exportNotice}</div>
-          )}
+          {exportNotice && <div className="classic-msg system">{exportNotice}</div>}
           {transcript && (
-            <div className="classic-msg live">{live ? '…' : ''}{transcript}</div>
+            <div className="classic-msg live">
+              {live ? '…' : ''}
+              {transcript}
+            </div>
           )}
         </div>
 
         <form className="classic-input-wrap" onSubmit={handleSend}>
           <input
             className="classic-input"
-            placeholder="say 'Hey Gemetron' or type a command…"
+            placeholder="say 'Hey IGRIS' or type a command…"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
           />
-          <button
-            type="submit"
-            className="classic-send"
-            title="Send"
-          >
+          <button type="submit" className="classic-send" title="Send">
             <HudIcon name="send" size={13} />
           </button>
           <button
@@ -157,14 +150,12 @@ export function ClassicHUD({
 
       <div className="classic-foot">
         <span className="classic-chip">
-          <HudIcon name="eye" size={11} />{' '}
-          {activeTab ? (activeTab.title || 'Desktop') : 'Desktop'}
+          <HudIcon name="eye" size={11} /> {activeTab ? activeTab.title || 'Desktop' : 'Desktop'}
         </span>
-        {chromeConnected && (
-          <span className="classic-chip">CDP</span>
-        )}
+        {chromeConnected && <span className="classic-chip">CDP</span>}
         <span className="classic-chip">
-          CPU {Math.round(telemetry?.cpuUsage ?? 0)}% · RAM {Math.round(telemetry?.memoryUsagePercent ?? 0)}%
+          CPU {Math.round(telemetry?.cpuUsage ?? 0)}% · RAM{' '}
+          {Math.round(telemetry?.memoryUsagePercent ?? 0)}%
         </span>
         <button
           className="classic-btn classic-kill"

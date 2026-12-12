@@ -23,6 +23,7 @@ export class HardwareMonitorService extends EventEmitter {
   private timer: NodeJS.Timeout | null = null;
   private lastSnapshot: CpuSnapshot | null = null;
   private lastMetrics: HardwareTelemetry | null = null;
+  private sampleInFlight: Promise<HardwareTelemetry> | null = null;
   private cachedProcessCount: number = 142;
   private lastProcessCountSampleTime: number = 0;
   private mockOverrides: Partial<HardwareTelemetry> = {};
@@ -76,6 +77,7 @@ export class HardwareMonitorService extends EventEmitter {
    * Starts periodic hardware telemetry sampling
    */
   public start(intervalMs?: number): void {
+    if (this.timer && (intervalMs === undefined || intervalMs === this.sampleIntervalMs)) return;
     if (intervalMs) {
       this.sampleIntervalMs = intervalMs;
     }
@@ -112,7 +114,17 @@ export class HardwareMonitorService extends EventEmitter {
   /**
    * Samples live hardware telemetry from the host OS
    */
-  public async sampleMetrics(): Promise<HardwareTelemetry> {
+  public sampleMetrics(): Promise<HardwareTelemetry> {
+    if (this.mockMode) return this.collectMetrics();
+    if (this.sampleInFlight) return this.sampleInFlight;
+    const pending = this.collectMetrics().finally(() => {
+      if (this.sampleInFlight === pending) this.sampleInFlight = null;
+    });
+    this.sampleInFlight = pending;
+    return pending;
+  }
+
+  private async collectMetrics(): Promise<HardwareTelemetry> {
     if (this.mockMode) {
       const totalMem = 16 * 1024 * 1024 * 1024; // 16GB
       const freeMem = 9.8 * 1024 * 1024 * 1024;
@@ -132,9 +144,7 @@ export class HardwareMonitorService extends EventEmitter {
         memoryPressureState: this.memoryPressureState,
       };
 
-      this.lastMetrics = metrics;
-      this.emit('metrics-updated', metrics);
-      return metrics;
+      return this.publishMetrics(metrics);
     }
 
     try {
@@ -181,33 +191,11 @@ export class HardwareMonitorService extends EventEmitter {
         activeProcessCount: this.mockOverrides.activeProcessCount ?? this.cachedProcessCount,
         uptimeSeconds: this.mockOverrides.uptimeSeconds ?? uptimeSeconds,
         timestamp: now,
-        gpuInfo: this.mockOverrides.gpuInfo ?? await this.sampleGpuInfo(),
+        gpuInfo: this.mockOverrides.gpuInfo ?? (await this.sampleGpuInfo()),
         memoryPressureState: this.memoryPressureState,
       };
 
-      this.lastMetrics = metrics;
-      this.emit('metrics-updated', metrics);
-
-      // Memory pressure detection (resource governor)
-      const prevPressure = this.memoryPressureState;
-      if (memoryUsagePercent >= this.memoryCriticalThresholdPercent) {
-        this.memoryPressureState = 'critical';
-      } else if (memoryUsagePercent >= this.memoryWarningThresholdPercent) {
-        this.memoryPressureState = 'warning';
-      } else {
-        this.memoryPressureState = 'normal';
-      }
-      if (prevPressure !== this.memoryPressureState) {
-        this.emit('memory-pressure', {
-          state: this.memoryPressureState,
-          memoryUsagePercent,
-          memoryTotal,
-          memoryUsed,
-          memoryFree,
-          timestamp: now,
-        });
-      }
-      return metrics;
+      return this.publishMetrics(metrics);
     } catch (err) {
       this.emit('error', err as Error);
       const fallback: HardwareTelemetry = {
@@ -223,6 +211,31 @@ export class HardwareMonitorService extends EventEmitter {
       this.lastMetrics = fallback;
       return fallback;
     }
+  }
+
+  private publishMetrics(metrics: HardwareTelemetry): HardwareTelemetry {
+    const previous = this.memoryPressureState;
+    const used = metrics.memoryUsagePercent;
+    this.memoryPressureState =
+      used >= this.memoryCriticalThresholdPercent
+        ? 'critical'
+        : used >= this.memoryWarningThresholdPercent
+          ? 'warning'
+          : 'normal';
+    metrics.memoryPressureState = this.memoryPressureState;
+    this.lastMetrics = metrics;
+    this.emit('metrics-updated', metrics);
+    if (previous !== this.memoryPressureState) {
+      this.emit('memory-pressure', {
+        state: this.memoryPressureState,
+        memoryUsagePercent: used,
+        memoryTotal: metrics.memoryTotal,
+        memoryUsed: metrics.memoryUsed,
+        memoryFree: metrics.memoryFree,
+        timestamp: metrics.timestamp,
+      });
+    }
+    return metrics;
   }
 
   private takeCpuSnapshot(): CpuSnapshot {
@@ -267,7 +280,10 @@ export class HardwareMonitorService extends EventEmitter {
         { timeout: 5000 },
       );
       if (!stdout.trim()) return undefined;
-      const lines = stdout.trim().split(/\r?\n/).filter((l) => l.trim().length > 0);
+      const lines = stdout
+        .trim()
+        .split(/\r?\n/)
+        .filter((l) => l.trim().length > 0);
       if (lines.length < 2) return undefined;
       // Skip header line, take first video controller
       const parts = lines[1]?.split(',');

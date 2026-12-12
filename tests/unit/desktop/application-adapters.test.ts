@@ -1,8 +1,53 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AppManagerService } from '../../../apps/desktop-hud/src/main/app-manager.js';
 import { buildDefaultAdapterRegistry } from '../../../apps/desktop-hud/src/main/application-adapters.js';
 
 describe('application adapters', () => {
+  it('does not confuse a document title mentioning Word with an actual Word process', () => {
+    const manager = new AppManagerService({ mockMode: true });
+    const word = buildDefaultAdapterRegistry(manager, undefined).resolve('word')!;
+    const unrelated = {
+      hwnd: 7,
+      pid: 11,
+      title: 'Word tutorial - Google Chrome',
+      processName: 'chrome',
+      isVisible: true,
+      isIconic: false,
+    };
+    expect(word.findWindow([unrelated])).toBeUndefined();
+    expect(word.observe([unrelated]).healthy).toBe(false);
+  });
+  it('preserves an unverified browser outcome instead of upgrading the acknowledgement', async () => {
+    const manager = new AppManagerService({ mockMode: true });
+    const gateway = {
+      openTab: vi.fn(async () => ({ success: true, verified: false, url: 'https://example.com' })),
+    };
+    const chrome = buildDefaultAdapterRegistry(manager, gateway as any).resolve('chrome')!;
+    expect(await chrome.launch(['https://example.com'])).toMatchObject({
+      ok: true,
+      verified: false,
+    });
+  });
+  it('requires an independent foreground readback with the same PID and HWND', async () => {
+    const manager = new AppManagerService();
+    const target = {
+      hwnd: 55,
+      pid: 100,
+      title: 'Test - Notepad',
+      processName: 'notepad',
+      isVisible: true,
+      isIconic: false,
+      isForeground: false,
+    };
+    vi.spyOn(manager, 'listRunningWindows').mockResolvedValue([target]);
+    const cli = vi.spyOn(manager as any, 'runCli').mockResolvedValue('true');
+    expect(await manager.focusWindow(55)).toBe(false);
+    expect(cli).toHaveBeenCalledTimes(1);
+    vi.mocked(manager.listRunningWindows)
+      .mockResolvedValueOnce([target])
+      .mockResolvedValue([{ ...target, isForeground: true }]);
+    expect(await manager.focusWindow(55)).toBe(true);
+  });
   it('resolves every default adapter by id and alias', () => {
     const appManager = new AppManagerService({ mockMode: true });
     const registry = buildDefaultAdapterRegistry(appManager, undefined);

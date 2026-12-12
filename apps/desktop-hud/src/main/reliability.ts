@@ -55,13 +55,18 @@ export interface RetryOptions {
 }
 
 /** Timeout helper that rejects after the given budget. */
-export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(`Timeout after ${ms}ms: ${label}`)), ms),
-    ),
-  ]);
+export async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Timeout after ${ms}ms: ${label}`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 /** Sleep for ms (promisified). */
@@ -95,7 +100,11 @@ export async function waitForCondition<T>(
   while (Date.now() - start < timeoutMs) {
     attempts++;
     try {
-      const value = await check();
+      const value = await withTimeout(
+        check(),
+        Math.max(0, timeoutMs - (Date.now() - start)),
+        'poll condition',
+      );
       if (value) {
         return { found: true, value, elapsedMs: Date.now() - start, attempts };
       }
@@ -103,7 +112,9 @@ export async function waitForCondition<T>(
       // Non-fatal transient errors: keep polling (e.g. tab not ready yet).
       // Log only on failure to aid debugging without spamming.
     }
-    await sleep(interval);
+    const remaining = timeoutMs - (Date.now() - start);
+    if (remaining <= 0) break;
+    await sleep(Math.min(interval, remaining));
     if (useBackoff && interval < maxIntervalMs) {
       interval = Math.min(interval * 2, maxIntervalMs);
     }

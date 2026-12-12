@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type * as WindowMod from '../../../apps/desktop-hud/src/main/window.js';
 
 /**
  * Display-mode geometry for the desktop HUD window.
@@ -21,24 +22,16 @@ const electronState = vi.hoisted(() => {
 });
 
 vi.mock('electron', async (importOriginal) => {
-  const actual = await importOriginal() as {
+  const actual = (await importOriginal()) as {
     screen: Record<string, unknown>;
     app: Record<string, unknown>;
     [key: string]: unknown;
   };
-  const ipcMain = {
-    on: vi.fn(),
-    off: vi.fn(),
-    once: vi.fn(),
-    removeListener: vi.fn(),
-    handle: vi.fn(),
-    removeHandler: vi.fn(),
-  };
 
   class FakeBrowserWindow {
-    webContents = { 
-      on: vi.fn(), 
-      send: vi.fn(), 
+    webContents = {
+      on: vi.fn(),
+      send: vi.fn(),
       isDestroyed: vi.fn(() => false),
       setWindowOpenHandler: vi.fn(),
       executeJavaScript: vi.fn(() => Promise.resolve('complete')),
@@ -98,7 +91,8 @@ vi.mock('electron', async (importOriginal) => {
   }
 
   // Create a mock screen that is an EventEmitter
-  const screenListeners = new Map<string, Set<Function>>();
+  type ScreenListener = (...args: unknown[]) => void;
+  const screenListeners = new Map<string, Set<ScreenListener>>();
   const mockScreen = {
     getPrimaryDisplay: () => ({
       workArea: { ...electronState.workArea },
@@ -109,14 +103,14 @@ vi.mock('electron', async (importOriginal) => {
     }),
     getDisplayMatching: () => ({ workArea: { ...electronState.workArea } }),
     getAllDisplays: () => [{ workArea: { ...electronState.workArea } }],
-    on: vi.fn((event: string, listener: Function) => {
+    on: vi.fn((event: string, listener: ScreenListener) => {
       if (!screenListeners.has(event)) screenListeners.set(event, new Set());
       screenListeners.get(event)!.add(listener);
     }),
-    off: vi.fn((event: string, listener: Function) => {
+    off: vi.fn((event: string, listener: ScreenListener) => {
       screenListeners.get(event)?.delete(listener);
     }),
-    once: vi.fn((event: string, listener: Function) => {
+    once: vi.fn((event: string, listener: ScreenListener) => {
       const onceWrapper = (...args: unknown[]) => {
         listener(...args);
         mockScreen.off(event, onceWrapper);
@@ -124,7 +118,7 @@ vi.mock('electron', async (importOriginal) => {
       mockScreen.on(event, onceWrapper);
     }),
     emit: vi.fn((event: string, ...args: unknown[]) => {
-      screenListeners.get(event)?.forEach(l => l(...args));
+      screenListeners.get(event)?.forEach((l) => l(...args));
     }),
     // Expose the actual screen properties from electron
     ...actual.screen,
@@ -161,10 +155,10 @@ vi.mock('electron', async (importOriginal) => {
 });
 
 describe('HUD display modes', () => {
-  let createMainWindow: typeof import('../../../apps/desktop-hud/src/main/window.js').createMainWindow;
-  let ensureWindowVisible: typeof import('../../../apps/desktop-hud/src/main/window.js').ensureWindowVisible;
-  let getDisplayMode: typeof import('../../../apps/desktop-hud/src/main/window.js').getDisplayMode;
-  let setDisplayMode: typeof import('../../../apps/desktop-hud/src/main/window.js').setDisplayMode;
+  let createMainWindow: typeof WindowMod.createMainWindow;
+  let ensureWindowVisible: typeof WindowMod.ensureWindowVisible;
+  let getDisplayMode: typeof WindowMod.getDisplayMode;
+  let setDisplayMode: typeof WindowMod.setDisplayMode;
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -181,12 +175,19 @@ describe('HUD display modes', () => {
     setDisplayMode = mod.setDisplayMode;
   });
 
-  // Use try/finally for cleanup instead of afterEach
-  const cleanup = () => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  };
-
+  it('maximizes the floating full HUD to the monitor work area and restores exact bounds', async () => {
+    const mod = await import('../../../apps/desktop-hud/src/main/window.js');
+    createMainWindow('preload.js', 'index.html');
+    const before = { ...electronState.bounds };
+    expect(mod.toggleMaximize()).toBe(true);
+    expect(electronState.bounds).toEqual(electronState.workArea);
+    expect(mod.isWindowMaximized()).toBe(true);
+    ensureWindowVisible();
+    expect(electronState.bounds).toEqual(electronState.workArea);
+    expect(mod.toggleMaximize()).toBe(false);
+    expect(electronState.bounds).toEqual(before);
+    expect(mod.isWindowMaximized()).toBe(false);
+  });
   it('resizes the window to the orb footprint and keeps the right edge', () => {
     createMainWindow('preload.js', 'index.html');
     const before = electronState.bounds;
@@ -216,7 +217,10 @@ describe('HUD display modes', () => {
 
   it('resizes the window to the full panel footprint', () => {
     createMainWindow('preload.js', 'index.html');
-    // Window starts in 'full' mode; switch away and back to trigger resize
+    // The window was launched at the default full footprint; switching away
+    // remembers it so returning restores the same size instead of re-deriving
+    // the preset from scratch.
+    electronState.bounds = { x: 1400, y: 300, width: 432, height: 632 };
     setDisplayMode('bar');
     vi.runAllTimers();
 
@@ -226,6 +230,21 @@ describe('HUD display modes', () => {
     // Full preset (400x600) + shadow gutter (32) = 432x632
     expect(call.width).toBe(432);
     expect(call.height).toBe(632);
+  });
+
+  it('restores a user-resized full footprint after a mode round-trip', () => {
+    createMainWindow('preload.js', 'index.html');
+    // Simulate the user dragging the full-mode resize handles to 600x800.
+    electronState.bounds = { x: 800, y: 100, width: 600, height: 800 };
+
+    setDisplayMode('bar');
+    vi.runAllTimers();
+    setDisplayMode('full');
+    vi.runAllTimers();
+
+    const call = electronState.setBoundsCalls.at(-1)!;
+    expect(call.width).toBe(600);
+    expect(call.height).toBe(800);
   });
 
   it('restores the previous full size when the console is reopened', () => {

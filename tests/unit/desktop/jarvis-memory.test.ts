@@ -132,6 +132,14 @@ describe('JarvisMemoryStore', () => {
     expect(memory.getTaskRecipe(saved.id)?.successCount).toBe(1);
   });
 
+  it('retains recent context only in RAM, not across a store reopen', () => {
+    const memory = new JarvisMemoryStore(testFile);
+    memory.addRecentContext({ summary: 'private ephemeral goal', category: 'workflow' });
+    memory.updatePreferences({ voice: 'Kore' });
+    expect(memory.getRecentContext()[0]?.summary).toBe('private ephemeral goal');
+    expect(new JarvisMemoryStore(testFile).getRecentContext()).toEqual([]);
+  });
+
   it('records recent context and enforces max capacity limit of 50', () => {
     const memory = new JarvisMemoryStore(testFile);
 

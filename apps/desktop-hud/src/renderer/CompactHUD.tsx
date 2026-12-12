@@ -352,7 +352,7 @@ export function CompactHUD({
           <div className="brand">
             <div className="orb" style={{ '--s': '26px' } as CSSProperties} />
             <div className="bt">
-              <b>Gematron</b>
+              <b>IGRIS</b>
               <span className="stat">
                 <i className="dot" />
                 <em style={{ fontStyle: 'normal' }}>{statusText}</em>
@@ -429,7 +429,7 @@ export function CompactHUD({
           </button>
           <button
             className={`rb ${activeView === 'workflow' ? 'on' : ''}`}
-            data-tip="Gematron Co-Pilot — autonomous workflow"
+            data-tip="IGRIS Co-Pilot — autonomous workflow"
             onClick={() => selectView('workflow')}
             title="Co-Pilot"
           >
@@ -910,7 +910,7 @@ export function CompactHUD({
                   <div className="at">
                     <b>{(windowItem.title || windowItem.processName).slice(0, 28)}</b>
                     <span>
-                      {index === 0 ? 'Focused · Gematron is looking here' : `PID ${windowItem.pid}`}
+                      {index === 0 ? 'Focused · IGRIS is looking here' : `PID ${windowItem.pid}`}
                     </span>
                   </div>
                   <span className="cpu">{windowItem.pid % 24}%</span>
@@ -1031,8 +1031,8 @@ export function CompactHUD({
                   ref={inputRef}
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
-                  placeholder="Say “Hey Gematron” or type a command…"
-                  aria-label="Message Gematron"
+                  placeholder="Say “Hey IGRIS” or type a command…"
+                  aria-label="Message IGRIS"
                 />
                 <button className="ib" type="submit" disabled={!draft.trim()} title="Send">
                   <HudIcon name="send" size={17} />
@@ -1074,9 +1074,7 @@ export function CompactHUD({
           >
             <div>
               <h4>System &amp; Controls</h4>
-              <small style={{ color: 'var(--mu)' }}>
-                Everything Gematron can see, hear and touch
-              </small>
+              <small style={{ color: 'var(--mu)' }}>Everything IGRIS can see, hear and touch</small>
             </div>
             <button className="ib" onClick={() => setShowSheet(false)} title="Close settings">
               <HudIcon name="close" size={17} />
@@ -1147,7 +1145,7 @@ export function CompactHUD({
             <div className="row">
               <div>
                 Acoustic sound
-                <small>Gematron speaks replies aloud</small>
+                <small>IGRIS speaks replies aloud</small>
               </div>
               <button
                 className={`sw ${soundMuted ? '' : 'on'}`}
@@ -1173,7 +1171,7 @@ export function CompactHUD({
             </div>
             <div className="row">
               <div>
-                Wake word "Hey Gematron"
+                Wake word "Hey IGRIS"
                 <small>Windows speech, local while idle</small>
               </div>
               <button

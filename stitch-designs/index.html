@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gematron · Stitch Obsidian Ultra-Pro Glass Gallery</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@400;500;600&family=Playfair+Display:ital,wght@1,600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0d0906;
+        --panel: rgba(28, 19, 13, 0.78);
+        --panel2: rgba(36, 26, 18, 0.85);
+        --copper: #e8975a;
+        --champagne: #ffcf9e;
+        --ivory: #efe3d3;
+        --bronze: #9c8468;
+        --line: rgba(232, 151, 90, 0.22);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        background:
+          radial-gradient(circle at 15% 10%, rgba(232, 151, 90, 0.14), transparent 45%),
+          radial-gradient(circle at 85% 90%, rgba(201, 111, 74, 0.12), transparent 45%), var(--bg);
+        color: var(--ivory);
+        font-family: 'Outfit', system-ui, sans-serif;
+        overflow: hidden;
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 290px 1fr;
+        height: 100vh;
+      }
+      aside {
+        border-right: 1px solid var(--line);
+        background: var(--panel);
+        backdrop-filter: blur(28px);
+        display: flex;
+        flex-direction: column;
+        padding: 18px 14px;
+        gap: 14px;
+        overflow-y: auto;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .orb {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle at 32% 24%,
+          #fff4e3,
+          var(--champagne) 18%,
+          var(--copper) 50%,
+          #5f2a12 85%
+        );
+        box-shadow: 0 0 18px rgba(232, 151, 90, 0.45);
+        flex: none;
+      }
+      .brand h1 {
+        font-family: 'Playfair Display', serif;
+        font-style: italic;
+        font-size: 20px;
+        font-weight: 600;
+        line-height: 1.1;
+      }
+      .brand small {
+        display: block;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        color: var(--bronze);
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .mode-switch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        background: rgba(13, 9, 6, 0.55);
+        padding: 4px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+      }
+      .mode-switch button {
+        background: none;
+        border: 0;
+        color: var(--bronze);
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 11px;
+        padding: 7px 8px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: 0.18s ease;
+      }
+      .mode-switch button.active {
+        background: rgba(232, 151, 90, 0.18);
+        color: var(--champagne);
+        border: 1px solid rgba(232, 151, 90, 0.35);
+      }
+      .group-label {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--bronze);
+        padding: 4px 6px 0;
+      }
+      .nav-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .nav-item {
+        width: 100%;
+        text-align: left;
+        background: rgba(255, 255, 255, 0.02);
+        border: 1px solid rgba(232, 151, 90, 0.1);
+        border-radius: 12px;
+        padding: 10px 12px;
+        color: var(--ivory);
+        cursor: pointer;
+        transition: 0.18s ease;
+      }
+      .nav-item:hover {
+        border-color: rgba(232, 151, 90, 0.35);
+        background: rgba(232, 151, 90, 0.08);
+      }
+      .nav-item.active {
+        border-color: var(--copper);
+        background: linear-gradient(135deg, rgba(232, 151, 90, 0.2), rgba(28, 19, 13, 0.9));
+        box-shadow: 0 0 18px rgba(232, 151, 90, 0.15);
+      }
+      .nav-item .t {
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .nav-item .s {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        color: var(--bronze);
+        margin-top: 3px;
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        min-width: 0;
+      }
+      header {
+        height: 54px;
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 20px;
+        border-bottom: 1px solid var(--line);
+        background: rgba(18, 13, 10, 0.72);
+        backdrop-filter: blur(20px);
+      }
+      .meta-title {
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .meta-file {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 11px;
+        color: var(--bronze);
+        margin-left: 10px;
+      }
+      .open-btn {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 11px;
+        text-decoration: none;
+        color: var(--champagne);
+        border: 1px solid rgba(232, 151, 90, 0.35);
+        background: rgba(232, 151, 90, 0.12);
+        padding: 7px 12px;
+        border-radius: 999px;
+      }
+      .open-btn:hover {
+        background: rgba(232, 151, 90, 0.24);
+      }
+      .stage {
+        flex: 1;
+        min-height: 0;
+        position: relative;
+      }
+      iframe.single {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+      }
+      .grid-view {
+        display: none;
+        height: 100%;
+        overflow-y: auto;
+        padding: 18px;
+        grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+        gap: 18px;
+      }
+      .grid-view.active {
+        display: grid;
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        overflow: hidden;
+        background: var(--panel2);
+        display: flex;
+        flex-direction: column;
+        height: 760px;
+      }
+      .card-head {
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 13px;
+      }
+      .card iframe {
+        flex: 1;
+        width: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside>
+        <div class="brand">
+          <div class="orb"></div>
+          <div>
+            <h1>Gematron</h1>
+            <small>Stitch A–Z · 9 Screens</small>
+          </div>
+        </div>
+
+        <div class="mode-switch">
+          <button id="btnSingle" class="active" type="button">Single View</button>
+          <button id="btnGrid" type="button">Grid Compare</button>
+        </div>
+
+        <div class="group-label">Main HUD &amp; Glass Variants</div>
+        <div class="nav-list" id="variantsList"></div>
+
+        <div class="group-label">Full 6-Screen Suite</div>
+        <div class="nav-list" id="suiteList"></div>
+      </aside>
+
+      <main>
+        <header>
+          <div>
+            <span class="meta-title" id="activeTitle">Gematron Obsidian Ultra-Pro Glass HUD</span>
+            <span class="meta-file" id="activeFile">01-chat-obsidian-ultra-pro.html</span>
+          </div>
+          <a
+            class="open-btn"
+            id="openDirect"
+            href="01-chat-obsidian-ultra-pro.html"
+            target="_blank"
+            rel="noopener"
+            >Open Standalone ↗</a
+          >
+        </header>
+        <div class="stage">
+          <iframe
+            id="singleFrame"
+            class="single"
+            src="01-chat-obsidian-ultra-pro.html"
+            title="Stitch Screen Preview"
+          ></iframe>
+          <div id="gridView" class="grid-view"></div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      const SCREENS = [
+        {
+          group: 'variants',
+          title: '10 · Apple Liquid Glass (Colorless + Black)',
+          tag: 'Reference Match · Interactive',
+          file: '10-apple-liquid-glass-gematron.html',
+        },
+        {
+          group: 'variants',
+          title: '01 · Main HUD (Obsidian Ultra-Pro)',
+          tag: 'Chat · Voice Deck',
+          file: '01-chat-obsidian-ultra-pro.html',
+        },
+        {
+          group: 'variants',
+          title: '02 · Refractive Smoked Crystal',
+          tag: 'Glass Variant A',
+          file: '02-variant-refractive-smoked-crystal.html',
+        },
+        {
+          group: 'variants',
+          title: '03 · Liquid Copper Spatial Bento',
+          tag: 'Glass Variant B',
+          file: '03-variant-liquid-copper-spatial-bento.html',
+        },
+        {
+          group: 'variants',
+          title: '04 · Active Gemini 3.8 Live',
+          tag: 'Listening & Thinking',
+          file: '04-variant-active-gemini-live.html',
+        },
+        {
+          group: 'suite',
+          title: '05 · Ops Center',
+          tag: '16kHz/24kHz · VAD · Diagnostics',
+          file: '05-ops-center.html',
+        },
+        {
+          group: 'suite',
+          title: '06 · Skills Module',
+          tag: '8 Non-Blocking Tools',
+          file: '06-skills-module.html',
+        },
+        {
+          group: 'suite',
+          title: '07 · Task Protocol',
+          tag: 'Autonomous Directives',
+          file: '07-task-protocol.html',
+        },
+        {
+          group: 'suite',
+          title: '08 · Session Archive',
+          tag: 'History · Restore',
+          file: '08-session-archive-history.html',
+        },
+        {
+          group: 'suite',
+          title: '09 · Settings Modal',
+          tag: 'API · Voice · Appearance',
+          file: '09-settings-modal.html',
+        },
+      ];
+
+      const variantsList = document.getElementById('variantsList');
+      const suiteList = document.getElementById('suiteList');
+      const singleFrame = document.getElementById('singleFrame');
+      const gridView = document.getElementById('gridView');
+      const activeTitle = document.getElementById('activeTitle');
+      const activeFile = document.getElementById('activeFile');
+      const openDirect = document.getElementById('openDirect');
+      const btnSingle = document.getElementById('btnSingle');
+      const btnGrid = document.getElementById('btnGrid');
+
+      let current = SCREENS[0];
+
+      function renderNav() {
+        variantsList.innerHTML = '';
+        suiteList.innerHTML = '';
+        SCREENS.forEach((s) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'nav-item' + (s.file === current.file ? ' active' : '');
+          btn.innerHTML = `<div class="t">${s.title}</div><div class="s">${s.tag}</div>`;
+          btn.onclick = () => {
+            current = s;
+            singleFrame.src = s.file;
+            activeTitle.textContent = s.title;
+            activeFile.textContent = s.file;
+            openDirect.href = s.file;
+            setMode('single');
+            renderNav();
+          };
+          (s.group === 'variants' ? variantsList : suiteList).appendChild(btn);
+        });
+      }
+
+      function setMode(mode) {
+        if (mode === 'grid') {
+          btnGrid.classList.add('active');
+          btnSingle.classList.remove('active');
+          singleFrame.style.display = 'none';
+          gridView.classList.add('active');
+          if (!gridView.dataset.built) {
+            gridView.dataset.built = '1';
+            SCREENS.forEach((s) => {
+              const card = document.createElement('div');
+              card.className = 'card';
+              card.innerHTML = `
+              <div class="card-head">
+                <span>${s.title}</span>
+                <a class="open-btn" href="${s.file}" target="_blank" rel="noopener">Open ↗</a>
+              </div>
+              <iframe src="${s.file}" loading="lazy" title="${s.title}"></iframe>
+            `;
+              gridView.appendChild(card);
+            });
+          }
+        } else {
+          btnSingle.classList.add('active');
+          btnGrid.classList.remove('active');
+          gridView.classList.remove('active');
+          singleFrame.style.display = 'block';
+        }
+      }
+
+      btnSingle.onclick = () => setMode('single');
+      btnGrid.onclick = () => setMode('grid');
+      renderNav();
+    </script>
+  </body>
+</html>

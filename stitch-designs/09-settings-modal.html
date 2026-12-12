@@ -1,0 +1,773 @@
+<!doctype html>
+
+<html class="dark" lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Gematron — Settings</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com" rel="preconnect" />
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Outfit:wght@300;400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;1,400;1,600;1,700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'tertiary-fixed': '#ffdbce',
+              'tertiary-container': '#f39069',
+              'secondary-fixed-dim': '#ecbe8e',
+              'surface-container-low': '#201b17',
+              'on-primary-container': '#643000',
+              'on-surface-variant': '#d8c2b5',
+              'surface-container': '#241f1b',
+              tertiary: '#ffb599',
+              'surface-container-highest': '#39342f',
+              'surface-bright': '#3e3833',
+              'secondary-fixed': '#ffdcbb',
+              'primary-fixed-dim': '#ffb783',
+              'on-primary-fixed': '#301400',
+              surface: '#17130f',
+              'inverse-on-surface': '#352f2b',
+              'on-primary-fixed-variant': '#713700',
+              background: '#17130f',
+              'on-tertiary-fixed-variant': '#783111',
+              'on-error': '#690005',
+              'on-tertiary-container': '#6d2909',
+              'surface-dim': '#17130f',
+              'on-secondary-fixed-variant': '#60401b',
+              'on-primary': '#4f2500',
+              'on-error-container': '#ffdad6',
+              'inverse-primary': '#8e4e17',
+              'error-container': '#93000a',
+              'on-tertiary-fixed': '#370e00',
+              'inverse-surface': '#ebe0da',
+              'on-background': '#ebe0da',
+              'outline-variant': '#53443a',
+              'primary-fixed': '#ffdcc5',
+              'on-tertiary': '#5a1c00',
+              outline: '#a08d81',
+              'on-secondary-fixed': '#2c1700',
+              'secondary-container': '#60401b',
+              primary: '#ffb783',
+              secondary: '#ecbe8e',
+              'surface-container-lowest': '#120d0a',
+              'tertiary-fixed-dim': '#ffb599',
+              'on-secondary-container': '#daad7e',
+              'primary-container': '#e8975a',
+              error: '#ffb4ab',
+              'on-surface': '#ebe0da',
+              'surface-container-high': '#2e2925',
+              'surface-variant': '#39342f',
+              'on-secondary': '#462a06',
+              'surface-tint': '#ffb783',
+            },
+            borderRadius: {
+              DEFAULT: '0.25rem',
+              lg: '0.5rem',
+              xl: '0.75rem',
+              full: '9999px',
+            },
+            spacing: {},
+            fontFamily: {
+              headline: ['Playfair Display'],
+              display: ['Playfair Display'],
+              body: ['Outfit'],
+              label: ['JetBrains Mono'],
+            },
+            fontSize: {},
+          },
+        },
+      };
+    </script>
+    <style>
+      .hud-frame {
+        width: 440px;
+        height: 680px;
+      }
+
+      .glass-modal {
+        background: linear-gradient(165deg, rgba(36, 26, 18, 0.88) 0%, rgba(20, 14, 10, 0.94) 100%);
+        backdrop-filter: blur(36px) saturate(145%);
+        -webkit-backdrop-filter: blur(36px) saturate(145%);
+        box-shadow:
+          0 24px 60px rgba(0, 0, 0, 0.75),
+          inset 0 1px 0 0 rgba(255, 207, 158, 0.36),
+          0 0 0 1px rgba(232, 151, 90, 0.24);
+      }
+
+      .glass-well {
+        background: rgba(13, 9, 6, 0.55);
+        box-shadow:
+          inset 0 1px 2px rgba(0, 0, 0, 0.6),
+          0 1px 0 rgba(255, 207, 158, 0.08);
+        border: 1px solid rgba(232, 151, 90, 0.16);
+      }
+
+      .glass-card {
+        background: rgba(28, 19, 13, 0.52);
+        border: 1px solid rgba(232, 151, 90, 0.14);
+        box-shadow: inset 0 1px 0 rgba(255, 207, 158, 0.12);
+      }
+
+      .copper-glow-btn {
+        background: linear-gradient(135deg, #ffcf9e 0%, #e8975a 55%, #c9773b 100%);
+        box-shadow:
+          0 4px 18px rgba(232, 151, 90, 0.38),
+          inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      }
+
+      .copper-glow-btn:hover {
+        box-shadow:
+          0 6px 24px rgba(232, 151, 90, 0.55),
+          inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      }
+
+      .copper-orb-ambient {
+        background: radial-gradient(
+          circle at 38% 35%,
+          rgba(255, 207, 158, 0.9),
+          rgba(232, 151, 90, 0.65) 45%,
+          rgba(100, 48, 0, 0.25) 75%,
+          transparent 100%
+        );
+        filter: blur(0.5px);
+      }
+
+      .custom-scroll::-webkit-scrollbar {
+        width: 4px;
+      }
+      .custom-scroll::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .custom-scroll::-webkit-scrollbar-thumb {
+        background: rgba(232, 151, 90, 0.25);
+        border-radius: 9999px;
+      }
+      .custom-scroll::-webkit-scrollbar-thumb:hover {
+        background: rgba(232, 151, 90, 0.45);
+      }
+
+      input[type='range'].copper-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 5px;
+        border-radius: 9999px;
+        outline: none;
+      }
+      input[type='range'].copper-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 14px;
+        height: 14px;
+        border-radius: 9999px;
+        background: #ffcf9e;
+        border: 2px solid #e8975a;
+        box-shadow: 0 0 10px rgba(232, 151, 90, 0.65);
+        cursor: pointer;
+      }
+      input[type='range'].copper-slider::-moz-range-thumb {
+        width: 14px;
+        height: 14px;
+        border-radius: 9999px;
+        background: #ffcf9e;
+        border: 2px solid #e8975a;
+        box-shadow: 0 0 10px rgba(232, 151, 90, 0.65);
+        cursor: pointer;
+      }
+
+      .swatch-copper {
+        background-color: #e8975a;
+      }
+      .swatch-cyan {
+        background-color: #4dd0e1;
+      }
+      .swatch-violet {
+        background-color: #b388ff;
+      }
+      .swatch-jade {
+        background-color: #4db6ac;
+      }
+      .swatch-crimson {
+        background-color: #e57373;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-surface-container-lowest text-on-surface font-body antialiased min-h-screen flex items-center justify-center p-4 selection:bg-primary-container selection:text-on-primary-container"
+  >
+    <div
+      class="hud-frame relative rounded-xl overflow-hidden bg-surface shadow-2xl border border-outline-variant/40 flex flex-col"
+    >
+      <!-- Dimmed & Blurred Underlying Obsidian HUD -->
+      <div
+        class="absolute inset-0 flex flex-col opacity-40 blur-[3px] pointer-events-none select-none"
+      >
+        <!-- TopNavBar -->
+        <header
+          class="bg-surface-container-low/80 dark:bg-surface-container-low/80 backdrop-blur-2xl shadow-lg docked full-width top rounded-t-xl flex justify-between items-center w-full px-4 py-3"
+        >
+          <div class="flex items-center gap-2.5">
+            <span class="font-headline italic text-xl text-on-surface dark:text-on-surface"
+              >Gematron</span
+            >
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button
+              class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant"
+              data-icon="mic"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">mic</span>
+            </button>
+            <button
+              class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant"
+              data-icon="graphic_eq"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">graphic_eq</span>
+            </button>
+            <button
+              class="p-1.5 rounded-lg text-primary dark:text-primary font-bold"
+              data-icon="tune"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">tune</span>
+            </button>
+            <button
+              class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant"
+              data-icon="push_pin"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">push_pin</span>
+            </button>
+            <button
+              class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant"
+              data-icon="minimize"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">minimize</span>
+            </button>
+            <button
+              class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant"
+              data-icon="close"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          </div>
+        </header>
+        <!-- Main HUD Body -->
+        <div class="flex flex-1 min-h-0">
+          <!-- SideNavBar -->
+          <aside
+            class="bg-surface-container-lowest/70 dark:bg-surface-container-lowest/70 backdrop-blur-2xl border-r border-outline-variant/30 dark:border-outline-variant/30 shadow-md flex flex-col items-center justify-between w-14 py-4 h-full rounded-bl-xl"
+          >
+            <div class="flex flex-col items-center gap-4">
+              <div class="w-7 h-7 rounded-full copper-orb-ambient shadow-md"></div>
+              <nav class="flex flex-col items-center gap-3 mt-2">
+                <div
+                  class="flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant"
+                  data-icon="chat_bubble"
+                >
+                  <span class="material-symbols-outlined text-[18px]">chat_bubble</span>
+                  <span class="text-[9px]">Chat</span>
+                </div>
+                <div
+                  class="flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant"
+                  data-icon="mic"
+                >
+                  <span class="material-symbols-outlined text-[18px]">mic</span>
+                  <span class="text-[9px]">Voice</span>
+                </div>
+                <div
+                  class="flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant"
+                  data-icon="terminal"
+                >
+                  <span class="material-symbols-outlined text-[18px]">terminal</span>
+                  <span class="text-[9px]">Code</span>
+                </div>
+                <div
+                  class="flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant"
+                  data-icon="folder_open"
+                >
+                  <span class="material-symbols-outlined text-[18px]">folder_open</span>
+                  <span class="text-[9px]">Files</span>
+                </div>
+                <div
+                  class="flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant"
+                  data-icon="history"
+                >
+                  <span class="material-symbols-outlined text-[18px]">history</span>
+                  <span class="text-[9px]">History</span>
+                </div>
+              </nav>
+            </div>
+            <div
+              class="flex flex-col items-center gap-0.5 text-primary dark:text-primary font-bold"
+              data-icon="settings"
+            >
+              <span class="material-symbols-outlined text-[18px]">settings</span>
+              <span class="text-[9px]">Settings</span>
+            </div>
+          </aside>
+          <!-- Dimmed Voice Orb Canvas -->
+          <main class="flex-1 flex flex-col items-center justify-center p-6 relative">
+            <div class="w-32 h-32 rounded-full copper-orb-ambient opacity-80"></div>
+            <p class="mt-4 font-label text-[10px] tracking-widest text-on-surface-variant">
+              LIVE SESSION · 16KHZ PCM
+            </p>
+          </main>
+        </div>
+      </div>
+      <!-- Ambient Backdrop Scrim -->
+      <div class="absolute inset-0 bg-surface-container-lowest/60 backdrop-blur-[2px]"></div>
+      <!-- Settings Smoked-Crystal Glass Overlay Modal -->
+      <div class="relative z-10 flex-1 m-3 rounded-xl glass-modal flex flex-col overflow-hidden">
+        <!-- 1. Modal Header -->
+        <div
+          class="px-5 pt-4 pb-3 border-b border-outline-variant/40 flex items-start justify-between shrink-0"
+        >
+          <div>
+            <h1 class="font-headline italic text-2xl text-on-surface leading-tight tracking-tight">
+              Settings
+            </h1>
+            <p class="font-label text-[10px] tracking-[0.18em] text-on-surface-variant/80 mt-0.5">
+              GEMATRON CORE CONFIGURATION
+            </p>
+          </div>
+          <button
+            aria-label="Close settings"
+            class="w-7 h-7 rounded-full glass-well flex items-center justify-center text-on-surface-variant hover:text-primary hover:border-primary/40 transition-all active:scale-95"
+            data-icon="close"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+        <!-- Scrollable Modal Body -->
+        <div class="flex-1 overflow-y-auto custom-scroll px-5 py-3.5 space-y-4">
+          <!-- 2. Section: CONNECTION & LIVE API -->
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2
+                class="font-label text-[10px] font-semibold tracking-[0.16em] text-primary uppercase"
+              >
+                CONNECTION &amp; LIVE API
+              </h2>
+              <span class="font-label text-[9px] text-on-surface-variant/70" id="api-status-badge"
+                >READY</span
+              >
+            </div>
+            <div class="glass-card rounded-lg p-3 space-y-2.5">
+              <!-- Gemini API Key -->
+              <div>
+                <label class="block text-[11px] text-on-surface-variant mb-1">Gemini API Key</label>
+                <div class="flex items-center gap-1.5">
+                  <input
+                    class="flex-1 min-w-0 glass-well rounded-md px-2.5 py-1.5 font-label text-[11px] text-on-surface focus:outline-none focus:border-primary/50"
+                    id="api-key-input"
+                    readonly=""
+                    type="password"
+                    value="AIzaSyD9xK2mP7qL4vR8n"
+                  />
+                  <button
+                    class="px-2.5 py-1.5 rounded-full glass-well font-label text-[10px] text-on-surface-variant hover:text-primary transition-colors active:scale-95"
+                    id="toggle-key-btn"
+                    type="button"
+                  >
+                    Show
+                  </button>
+                  <button
+                    class="px-2.5 py-1.5 rounded-full glass-well font-label text-[10px] text-primary hover:bg-primary-container/20 transition-colors active:scale-95"
+                    id="test-key-btn"
+                    type="button"
+                  >
+                    Test
+                  </button>
+                </div>
+              </div>
+              <!-- Model Selector -->
+              <div>
+                <label class="block text-[11px] text-on-surface-variant mb-1">Model</label>
+                <div class="relative">
+                  <select
+                    class="w-full glass-well rounded-md px-2.5 py-1.5 font-label text-[11px] text-on-surface appearance-none focus:outline-none focus:border-primary/50 pr-7"
+                  >
+                    <option class="bg-surface-container text-on-surface" value="gemini-3.8-live">
+                      gemini-3.8-live
+                    </option>
+                    <option
+                      class="bg-surface-container text-on-surface"
+                      value="gemini-3.8-live-extended-thinking"
+                    >
+                      gemini-3.8-live-extended-thinking
+                    </option>
+                  </select>
+                  <span
+                    class="material-symbols-outlined text-[15px] text-on-surface-variant pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+                    >expand_more</span
+                  >
+                </div>
+              </div>
+              <!-- Thinking Level Pills -->
+              <div>
+                <label class="block text-[11px] text-on-surface-variant mb-1.5"
+                  >Thinking Level</label
+                >
+                <div class="grid grid-cols-4 gap-1.5" id="thinking-pills">
+                  <button
+                    class="thinking-pill py-1 rounded-full font-label text-[10px] glass-well text-on-surface-variant hover:text-on-surface transition-all"
+                    data-level="minimal"
+                    type="button"
+                  >
+                    minimal
+                  </button>
+                  <button
+                    class="thinking-pill py-1 rounded-full font-label text-[10px] glass-well text-on-surface-variant hover:text-on-surface transition-all"
+                    data-level="low"
+                    type="button"
+                  >
+                    low
+                  </button>
+                  <button
+                    class="thinking-pill py-1 rounded-full font-label text-[10px] bg-primary-container/25 border border-primary/60 text-primary font-semibold shadow-sm transition-all"
+                    data-level="medium"
+                    type="button"
+                  >
+                    medium
+                  </button>
+                  <button
+                    class="thinking-pill py-1 rounded-full font-label text-[10px] glass-well text-on-surface-variant hover:text-on-surface transition-all"
+                    data-level="high"
+                    type="button"
+                  >
+                    high
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <!-- 3. Section: VOICE ENGINE (16KHZ / 24KHZ PCM) -->
+          <section class="space-y-2">
+            <h2
+              class="font-label text-[10px] font-semibold tracking-[0.16em] text-primary uppercase"
+            >
+              VOICE ENGINE (16KHZ / 24KHZ PCM)
+            </h2>
+            <div class="glass-card rounded-lg p-3 space-y-2.5">
+              <!-- Toggle 1 -->
+              <div class="flex items-center justify-between">
+                <span class="text-[12px] text-on-surface">Speak replies (native audio)</span>
+                <button
+                  aria-checked="true"
+                  class="voice-toggle w-9 h-5 rounded-full bg-primary-container relative transition-colors shadow-[0_0_12px_rgba(232,151,90,0.45)]"
+                  role="switch"
+                  type="button"
+                >
+                  <span
+                    class="toggle-knob block w-3.5 h-3.5 rounded-full bg-primary-fixed translate-x-4.5 transition-transform shadow-sm ml-0.5"
+                  ></span>
+                </button>
+              </div>
+              <!-- Toggle 2 -->
+              <div class="flex items-center justify-between">
+                <span class="text-[12px] text-on-surface">Continuous conversation</span>
+                <button
+                  aria-checked="true"
+                  class="voice-toggle w-9 h-5 rounded-full bg-primary-container relative transition-colors shadow-[0_0_12px_rgba(232,151,90,0.45)]"
+                  role="switch"
+                  type="button"
+                >
+                  <span
+                    class="toggle-knob block w-3.5 h-3.5 rounded-full bg-primary-fixed translate-x-4.5 transition-transform shadow-sm ml-0.5"
+                  ></span>
+                </button>
+              </div>
+              <!-- Toggle 3 -->
+              <div class="flex items-center justify-between">
+                <span class="text-[12px] text-on-surface">Wake word listener ("hey gematron")</span>
+                <button
+                  aria-checked="false"
+                  class="voice-toggle w-9 h-5 rounded-full bg-surface-container-highest border border-outline-variant/50 relative transition-colors"
+                  role="switch"
+                  type="button"
+                >
+                  <span
+                    class="toggle-knob block w-3.5 h-3.5 rounded-full bg-on-surface-variant translate-x-0.5 transition-transform shadow-sm"
+                  ></span>
+                </button>
+              </div>
+              <!-- Voice Dropdown -->
+              <div class="pt-1 border-t border-outline-variant/25">
+                <label class="block text-[11px] text-on-surface-variant mb-1">Voice</label>
+                <div class="relative">
+                  <select
+                    class="w-full glass-well rounded-md px-2.5 py-1.5 text-[12px] text-on-surface appearance-none focus:outline-none focus:border-primary/50 pr-7"
+                  >
+                    <option class="bg-surface-container text-on-surface">
+                      Kore · Warm Neutral
+                    </option>
+                    <option class="bg-surface-container text-on-surface">
+                      Aoede · Velvet Soprano
+                    </option>
+                    <option class="bg-surface-container text-on-surface">
+                      Fenrir · Deep Obsidian
+                    </option>
+                  </select>
+                  <span
+                    class="material-symbols-outlined text-[15px] text-on-surface-variant pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+                    >expand_more</span
+                  >
+                </div>
+              </div>
+            </div>
+          </section>
+          <!-- 4. Section: APPEARANCE -->
+          <section class="space-y-2">
+            <h2
+              class="font-label text-[10px] font-semibold tracking-[0.16em] text-primary uppercase"
+            >
+              APPEARANCE
+            </h2>
+            <div class="glass-card rounded-lg p-3 space-y-3">
+              <!-- 5 Circular Accent Dots -->
+              <div class="flex items-center justify-between">
+                <span class="text-[12px] text-on-surface">Accent</span>
+                <div class="flex items-center gap-2.5" id="accent-dots">
+                  <button
+                    aria-label="Copper accent"
+                    class="accent-dot swatch-copper w-5 h-5 rounded-full ring-2 ring-primary-fixed ring-offset-2 ring-offset-surface-container shadow-[0_0_12px_rgba(232,151,90,0.75)] transition-all"
+                    type="button"
+                  ></button>
+                  <button
+                    aria-label="Cyan accent"
+                    class="accent-dot swatch-cyan w-4 h-4 rounded-full opacity-75 hover:opacity-100 transition-all"
+                    type="button"
+                  ></button>
+                  <button
+                    aria-label="Violet accent"
+                    class="accent-dot swatch-violet w-4 h-4 rounded-full opacity-75 hover:opacity-100 transition-all"
+                    type="button"
+                  ></button>
+                  <button
+                    aria-label="Jade accent"
+                    class="accent-dot swatch-jade w-4 h-4 rounded-full opacity-75 hover:opacity-100 transition-all"
+                    type="button"
+                  ></button>
+                  <button
+                    aria-label="Crimson accent"
+                    class="accent-dot swatch-crimson w-4 h-4 rounded-full opacity-75 hover:opacity-100 transition-all"
+                    type="button"
+                  ></button>
+                </div>
+              </div>
+              <!-- Window Opacity Slider -->
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-[11px] text-on-surface-variant">Window Opacity</span>
+                  <span class="font-label text-[10px] text-primary" id="opacity-val">82%</span>
+                </div>
+                <input
+                  class="w-full copper-slider"
+                  id="opacity-slider"
+                  max="100"
+                  min="50"
+                  style="
+                    background: linear-gradient(to right, #e8975a 64%, rgba(83, 68, 58, 0.45) 64%);
+                  "
+                  type="range"
+                  value="82"
+                />
+              </div>
+              <!-- Font Size Slider -->
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-[11px] text-on-surface-variant">Font Size</span>
+                  <span class="font-label text-[10px] text-primary" id="fontsize-val">14px</span>
+                </div>
+                <input
+                  class="w-full copper-slider"
+                  id="fontsize-slider"
+                  max="18"
+                  min="11"
+                  style="
+                    background: linear-gradient(to right, #e8975a 43%, rgba(83, 68, 58, 0.45) 43%);
+                  "
+                  type="range"
+                  value="14"
+                />
+              </div>
+            </div>
+          </section>
+          <!-- 5. Section: DATA & SHORTCUTS -->
+          <section class="space-y-2 pb-1">
+            <h2
+              class="font-label text-[10px] font-semibold tracking-[0.16em] text-primary uppercase"
+            >
+              DATA &amp; SHORTCUTS
+            </h2>
+            <div class="glass-card rounded-lg p-3 space-y-2.5">
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  class="py-1.5 px-2.5 rounded-lg glass-well text-[11px] text-on-surface hover:text-primary hover:border-primary/40 transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                  data-icon="download"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[14px]">download</span>
+                  <span>Export all sessions</span>
+                </button>
+                <button
+                  class="py-1.5 px-2.5 rounded-lg border border-error/35 bg-error-container/15 text-[11px] text-error hover:bg-error-container/30 transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                  data-icon="delete_forever"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[14px]">delete_forever</span>
+                  <span>Wipe all data</span>
+                </button>
+              </div>
+              <div class="glass-well rounded-md px-2.5 py-1.5 text-center">
+                <p class="font-label text-[9.5px] text-on-surface-variant/85 tracking-wide">
+                  Enter send · Ctrl+K focus · Ctrl+L clean · Esc stop
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+        <!-- 6. Sticky Modal Footer -->
+        <div
+          class="px-5 py-3 border-t border-outline-variant/40 bg-surface-container-lowest/55 backdrop-blur-xl flex items-center justify-end gap-2.5 shrink-0"
+        >
+          <button
+            class="px-4 py-1.5 rounded-full glass-well text-[12px] font-medium text-on-surface-variant hover:text-on-surface transition-all active:scale-95"
+            type="button"
+          >
+            Close
+          </button>
+          <button
+            class="px-5 py-1.5 rounded-full copper-glow-btn text-[12px] font-semibold text-on-primary-fixed transition-all active:scale-95"
+            id="save-apply-btn"
+            type="button"
+          >
+            Save &amp; Apply
+          </button>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        const apiInput = document.getElementById('api-key-input');
+        const toggleKeyBtn = document.getElementById('toggle-key-btn');
+        const testKeyBtn = document.getElementById('test-key-btn');
+        const statusBadge = document.getElementById('api-status-badge');
+
+        toggleKeyBtn.addEventListener('click', () => {
+          const isPass = apiInput.type === 'password';
+          apiInput.type = isPass ? 'text' : 'password';
+          toggleKeyBtn.textContent = isPass ? 'Hide' : 'Show';
+        });
+
+        testKeyBtn.addEventListener('click', () => {
+          statusBadge.textContent = 'CONNECTED · 38ms';
+          statusBadge.classList.remove('text-on-surface-variant/70');
+          statusBadge.classList.add('text-primary');
+        });
+
+        document.querySelectorAll('.thinking-pill').forEach((pill) => {
+          pill.addEventListener('click', () => {
+            document.querySelectorAll('.thinking-pill').forEach((p) => {
+              p.className =
+                'thinking-pill py-1 rounded-full font-label text-[10px] glass-well text-on-surface-variant hover:text-on-surface transition-all';
+            });
+            pill.className =
+              'thinking-pill py-1 rounded-full font-label text-[10px] bg-primary-container/25 border border-primary/60 text-primary font-semibold shadow-sm transition-all';
+          });
+        });
+
+        document.querySelectorAll('.voice-toggle').forEach((toggle) => {
+          toggle.addEventListener('click', () => {
+            const checked = toggle.getAttribute('aria-checked') === 'true';
+            const next = !checked;
+            toggle.setAttribute('aria-checked', String(next));
+            const knob = toggle.querySelector('.toggle-knob');
+            if (next) {
+              toggle.className =
+                'voice-toggle w-9 h-5 rounded-full bg-primary-container relative transition-colors shadow-[0_0_12px_rgba(232,151,90,0.45)]';
+              knob.className =
+                'toggle-knob block w-3.5 h-3.5 rounded-full bg-primary-fixed translate-x-4.5 transition-transform shadow-sm ml-0.5';
+            } else {
+              toggle.className =
+                'voice-toggle w-9 h-5 rounded-full bg-surface-container-highest border border-outline-variant/50 relative transition-colors';
+              knob.className =
+                'toggle-knob block w-3.5 h-3.5 rounded-full bg-on-surface-variant translate-x-0.5 transition-transform shadow-sm';
+            }
+          });
+        });
+
+        document.querySelectorAll('.accent-dot').forEach((dot) => {
+          dot.addEventListener('click', () => {
+            document.querySelectorAll('.accent-dot').forEach((d) => {
+              d.classList.remove(
+                'w-5',
+                'h-5',
+                'ring-2',
+                'ring-primary-fixed',
+                'ring-offset-2',
+                'ring-offset-surface-container',
+                'shadow-[0_0_12px_rgba(232,151,90,0.75)]',
+              );
+              d.classList.add('w-4', 'h-4', 'opacity-75');
+            });
+            dot.classList.remove('w-4', 'h-4', 'opacity-75');
+            dot.classList.add(
+              'w-5',
+              'h-5',
+              'ring-2',
+              'ring-primary-fixed',
+              'ring-offset-2',
+              'ring-offset-surface-container',
+              'shadow-[0_0_12px_rgba(232,151,90,0.75)]',
+            );
+          });
+        });
+
+        const opacitySlider = document.getElementById('opacity-slider');
+        const opacityVal = document.getElementById('opacity-val');
+        opacitySlider.addEventListener('input', () => {
+          const pct = ((opacitySlider.value - 50) / 50) * 100;
+          opacityVal.textContent = opacitySlider.value + '%';
+          opacitySlider.style.background = `linear-gradient(to right, #e8975a ${pct}%, rgba(83,68,58,0.45) ${pct}%)`;
+        });
+
+        const fontsizeSlider = document.getElementById('fontsize-slider');
+        const fontsizeVal = document.getElementById('fontsize-val');
+        fontsizeSlider.addEventListener('input', () => {
+          const pct = ((fontsizeSlider.value - 11) / 7) * 100;
+          fontsizeVal.textContent = fontsizeSlider.value + 'px';
+          fontsizeSlider.style.background = `linear-gradient(to right, #e8975a ${pct}%, rgba(83,68,58,0.45) ${pct}%)`;
+        });
+
+        const saveBtn = document.getElementById('save-apply-btn');
+        saveBtn.addEventListener('click', () => {
+          const original = saveBtn.textContent;
+          saveBtn.textContent = 'Applied ✓';
+          setTimeout(() => {
+            saveBtn.textContent = original;
+          }, 1200);
+        });
+      })();
+    </script>
+  </body>
+</html>

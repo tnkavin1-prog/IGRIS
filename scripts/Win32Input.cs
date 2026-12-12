@@ -90,6 +90,8 @@ namespace Gemetron {
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+        [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT point);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetCursorPos(int X, int Y);
@@ -672,6 +674,63 @@ namespace Gemetron {
             }, IntPtr.Zero);
         }
 
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+        private static bool IsChromeMainWindow(IntPtr hwnd, out uint pid) {
+            GetWindowThreadProcessId(hwnd, out pid);
+            if (pid == 0 || GetWindowTextLength(hwnd) == 0) return false;
+            StringBuilder name = new StringBuilder(256);
+            GetClassName(hwnd, name, name.Capacity);
+            if (name.ToString() != "Chrome_WidgetWin_1") return false;
+            try { using (Process process = Process.GetProcessById((int)pid)) {
+                return process.ProcessName.Equals("chrome", StringComparison.OrdinalIgnoreCase);
+            }} catch { return false; }
+        }
+
+        public static string RecoverHiddenChrome() {
+            AttachToInputDesktop();
+            List<IntPtr> candidates = new List<IntPtr>();
+            bool blocked = false;
+            // Only enumerate the current interactive desktop; do not uncloak or move virtual-desktop windows.
+            EnumWindows((hwnd, ignored) => {
+                uint pid;
+                if (!IsChromeMainWindow(hwnd, out pid)) return true;
+                int cloaked;
+                if (DwmGetWindowAttribute(hwnd, 14, out cloaked, 4) != 0 || cloaked != 0 ||
+                    IsWindowVisible(hwnd) || IsIconic(hwnd)) { blocked = true; return true; }
+                candidates.Add(hwnd);
+                return true;
+            }, IntPtr.Zero);
+            if (blocked || candidates.Count > 1) return "{\"status\":\"blocked\",\"error\":\"Chrome windows are ambiguous, visible, minimized or on another desktop. No recovery or launch attempted.\"}";
+            if (candidates.Count == 0) return "{\"status\":\"absent\"}";
+            IntPtr target = candidates[0];
+            uint originalPid;
+            int cloak;
+            if (!IsChromeMainWindow(target, out originalPid) || IsWindowVisible(target) || IsIconic(target) ||
+                DwmGetWindowAttribute(target, 14, out cloak, 4) != 0 || cloak != 0)
+                return "{\"status\":\"blocked\",\"error\":\"Hidden Chrome target changed before recovery.\"}";
+            ShowWindowAsync(target, SW_SHOW);
+            Stopwatch clock = Stopwatch.StartNew();
+            bool focused = false;
+            while (clock.ElapsedMilliseconds < 1800) {
+                uint pid;
+                if (!IsChromeMainWindow(target, out pid) || pid != originalPid) break;
+                if (IsWindowVisible(target) && !IsIconic(target)) {
+                    if (!focused) { focused = true; FocusWindow(target.ToInt64().ToString()); }
+                    if (GetForegroundWindow() == target) {
+                        Thread.Sleep(200);
+                        if (IsChromeMainWindow(target, out pid) && pid == originalPid &&
+                            IsWindowVisible(target) && !IsIconic(target) && GetForegroundWindow() == target)
+                            return "{\"status\":\"recovered\",\"hwnd\":" + target.ToInt64() + ",\"pid\":" + pid +
+                                ",\"windowTitle\":\"" + EscapeJson(ExactWindowTitle(target)) + "\"}";
+                    }
+                }
+                Thread.Sleep(75);
+            }
+            return "{\"status\":\"blocked\",\"error\":\"Chrome recovery was attempted but stable visibility and focus were not verified. No new process launched.\"}";
+        }
+
         public static string ListWindows() {
             StringBuilder sb = new StringBuilder();
             sb.Append("[");
@@ -746,7 +805,10 @@ namespace Gemetron {
                 if (!GetWindowRect(hWnd, out rect)) return;
                 int width = rect.Right - rect.Left;
                 int height = rect.Bottom - rect.Top;
-                if (width < 80 || height < 80) return; // Ignore invisible background worker windows
+                // Minimized windows report a synthetic 160x40 rect at
+                // (-32000,-32000); they are still valid targets for
+                // restore/maximize and must not be filtered out.
+                if (!IsIconic(hWnd) && (width < 80 || height < 80)) return; // Ignore invisible background worker windows
 
                 StringBuilder titleBuilder = new StringBuilder(length + 1);
                 GetWindowText(hWnd, titleBuilder, titleBuilder.Capacity);
@@ -765,6 +827,12 @@ namespace Gemetron {
                 if (title.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) score += 10;
                 if (processName.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) score += 5;
                 if (q.Equals("chrome", StringComparison.OrdinalIgnoreCase) && processName.Equals("chrome", StringComparison.OrdinalIgnoreCase)) score += 20;
+
+                // A window that does not match the query at all must never be
+                // selected. Previously score 0 beat the initial bestScore of -1,
+                // so every named lookup silently returned the first visible
+                // window and minimize/maximize/focus acted on the wrong app.
+                if (score <= 0) return;
 
                 if (score > bestScore) {
                     bestScore = score;
@@ -832,13 +900,9 @@ namespace Gemetron {
             AttachToInputDesktop();
             IntPtr hwnd = FindWindowByQuery(query);
             if (hwnd != IntPtr.Zero) {
-                if (IsIconic(hwnd)) {
-                    ShowWindow(hwnd, SW_RESTORE);
-                } else if (IsZoomed(hwnd)) {
-                    ShowWindow(hwnd, SW_MAXIMIZE);
-                } else {
-                    ShowWindow(hwnd, SW_SHOW);
-                }
+                // A hidden helper must not replay startup show flags on an already visible target.
+                if (IsIconic(hwnd)) ShowWindowAsync(hwnd, SW_RESTORE);
+                else if (!IsWindowVisible(hwnd)) ShowWindowAsync(hwnd, SW_SHOW);
 
                 uint fgPid = 0;
                 uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out fgPid);
@@ -871,84 +935,86 @@ namespace Gemetron {
         public static bool MinimizeWindow(string query) {
             AttachToInputDesktop();
             IntPtr hwnd = FindWindowByQuery(query);
-            if (hwnd == IntPtr.Zero) {
-                hwnd = GetForegroundWindow();
+            // A named lookup that found nothing must never fall back to the
+            // foreground window: that would minimize whatever the user is
+            // looking at instead of the requested application.
+            if (hwnd == IntPtr.Zero) return false;
+            SendMessage(hwnd, WM_SYSCOMMAND, (IntPtr)SC_MINIMIZE, IntPtr.Zero);
+            ShowWindow(hwnd, SW_MINIMIZE);
+            for (int i = 0; i < 12; i++) {
+                if (IsIconic(hwnd)) return true;
+                Thread.Sleep(100);
             }
-            if (hwnd != IntPtr.Zero) {
-                SendMessage(hwnd, WM_SYSCOMMAND, (IntPtr)SC_MINIMIZE, IntPtr.Zero);
-                ShowWindow(hwnd, SW_MINIMIZE);
-                return true;
-            }
-            return false;
+            return IsIconic(hwnd);
         }
 
         public static bool MaximizeWindow(string query) {
             AttachToInputDesktop();
             IntPtr hwnd = FindWindowByQuery(query);
-            if (hwnd == IntPtr.Zero) {
-                hwnd = GetForegroundWindow();
-            }
-            if (hwnd != IntPtr.Zero) {
-                // Ensure foreground focus
-                SendKeyInput(VK_MENU, false);
-                SendKeyInput(VK_MENU, true);
-                BringWindowToTop(hwnd);
-                SetForegroundWindow(hwnd);
+            if (hwnd == IntPtr.Zero) return false;
+            // Ensure foreground focus
+            SendKeyInput(VK_MENU, false);
+            SendKeyInput(VK_MENU, true);
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
 
-                // If window was minimized, restore first
-                if (IsIconic(hwnd)) {
-                    ShowWindow(hwnd, SW_RESTORE);
-                    Thread.Sleep(50);
+            // If window was minimized, restore first
+            if (IsIconic(hwnd)) {
+                ShowWindow(hwnd, SW_RESTORE);
+                Thread.Sleep(50);
+            }
+
+            // Send WM_SYSCOMMAND SC_MAXIMIZE
+            SendMessage(hwnd, WM_SYSCOMMAND, (IntPtr)SC_MAXIMIZE, IntPtr.Zero);
+
+            // Direct ShowWindow SW_MAXIMIZE
+            ShowWindow(hwnd, SW_MAXIMIZE);
+
+            // SetWindowPlacement ensuring maximized state across Win10/11
+            try {
+                WINDOWPLACEMENT wp = new WINDOWPLACEMENT();
+                wp.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
+                if (GetWindowPlacement(hwnd, ref wp)) {
+                    wp.showCmd = SW_MAXIMIZE;
+                    SetWindowPlacement(hwnd, ref wp);
                 }
+            } catch {}
 
-                // Send WM_SYSCOMMAND SC_MAXIMIZE
-                SendMessage(hwnd, WM_SYSCOMMAND, (IntPtr)SC_MAXIMIZE, IntPtr.Zero);
-
-                // Direct ShowWindow SW_MAXIMIZE
-                ShowWindow(hwnd, SW_MAXIMIZE);
-
-                // SetWindowPlacement ensuring maximized state across Win10/11
-                try {
-                    WINDOWPLACEMENT wp = new WINDOWPLACEMENT();
-                    wp.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
-                    if (GetWindowPlacement(hwnd, ref wp)) {
-                        wp.showCmd = SW_MAXIMIZE;
-                        SetWindowPlacement(hwnd, ref wp);
-                    }
-                } catch {}
-
-                return true;
+            Thread.Sleep(80);
+            for (int i = 0; i < 12; i++) {
+                if (IsZoomed(hwnd)) return true;
+                Thread.Sleep(100);
             }
-            return false;
+            return IsZoomed(hwnd);
         }
 
         public static bool RestoreWindow(string query) {
             AttachToInputDesktop();
             IntPtr hwnd = FindWindowByQuery(query);
-            if (hwnd == IntPtr.Zero) {
-                hwnd = GetForegroundWindow();
+            if (hwnd == IntPtr.Zero) return false;
+            SendKeyInput(VK_MENU, false);
+            SendKeyInput(VK_MENU, true);
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
+
+            SendMessage(hwnd, WM_SYSCOMMAND, (IntPtr)SC_RESTORE, IntPtr.Zero);
+            ShowWindow(hwnd, SW_RESTORE);
+
+            try {
+                WINDOWPLACEMENT wp = new WINDOWPLACEMENT();
+                wp.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
+                if (GetWindowPlacement(hwnd, ref wp)) {
+                    wp.showCmd = SW_RESTORE;
+                    SetWindowPlacement(hwnd, ref wp);
+                }
+            } catch {}
+
+            Thread.Sleep(80);
+            for (int i = 0; i < 12; i++) {
+                if (!IsIconic(hwnd) && IsWindowVisible(hwnd)) return true;
+                Thread.Sleep(100);
             }
-            if (hwnd != IntPtr.Zero) {
-                SendKeyInput(VK_MENU, false);
-                SendKeyInput(VK_MENU, true);
-                BringWindowToTop(hwnd);
-                SetForegroundWindow(hwnd);
-
-                SendMessage(hwnd, WM_SYSCOMMAND, (IntPtr)SC_RESTORE, IntPtr.Zero);
-                ShowWindow(hwnd, SW_RESTORE);
-
-                try {
-                    WINDOWPLACEMENT wp = new WINDOWPLACEMENT();
-                    wp.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
-                    if (GetWindowPlacement(hwnd, ref wp)) {
-                        wp.showCmd = SW_RESTORE;
-                        SetWindowPlacement(hwnd, ref wp);
-                    }
-                } catch {}
-
-                return true;
-            }
-            return false;
+            return !IsIconic(hwnd) && IsWindowVisible(hwnd);
         }
 
         public static bool CloseWindow(string query) {
@@ -1100,7 +1166,7 @@ namespace Gemetron {
             List<string> items = new List<string>();
             foreach (AutomationElement element in FindMatchingUIElements(query, windowScope)) {
                 System.Windows.Rect bounds = element.Current.BoundingRectangle;
-                if (bounds.Width <= 0 || bounds.Height <= 0) continue;
+                if (element.Current.IsPassword || element.Current.IsOffscreen || bounds.Width <= 0 || bounds.Height <= 0) continue;
                 string controlType = element.Current.ControlType.ProgrammaticName;
                 int dot = controlType.LastIndexOf('.');
                 if (dot >= 0) controlType = controlType.Substring(dot + 1);
@@ -1145,6 +1211,415 @@ namespace Gemetron {
             if (valuePattern.Current.IsReadOnly) return false;
             valuePattern.SetValue(value ?? "");
             return valuePattern.Current.Value == (value ?? "");
+        }
+
+        // Strict accessibility transactions: no screen coordinates, no global key injection.
+        private static string SemanticFailure(string reason) {
+            return "{\"success\":false,\"verified\":false,\"error\":\"" + EscapeJson(reason) + "\"}";
+        }
+
+        private static string ExactWindowTitle(IntPtr hwnd) {
+            int len = GetWindowTextLength(hwnd);
+            StringBuilder title = new StringBuilder(len + 1);
+            GetWindowText(hwnd, title, title.Capacity);
+            return title.ToString();
+        }
+
+        private static bool SemanticWindowMatches(IntPtr hwnd, uint expectedPid, string expectedTitle) {
+            uint pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            return pid == expectedPid && pid != 0 && IsWindowVisible(hwnd) && !IsIconic(hwnd) &&
+                String.Equals(ExactWindowTitle(hwnd), expectedTitle, StringComparison.Ordinal);
+        }
+
+        private static bool FocusSemanticWindow(IntPtr hwnd, uint pid, string title) {
+            if (!SemanticWindowMatches(hwnd, pid, title)) return false;
+            if (GetForegroundWindow() != hwnd) {
+                FocusWindow(hwnd.ToInt64().ToString());
+                var transition = Stopwatch.StartNew();
+                while (GetForegroundWindow() != hwnd && transition.ElapsedMilliseconds < 600) Thread.Sleep(20);
+            }
+            return GetForegroundWindow() == hwnd && SemanticWindowMatches(hwnd, pid, title);
+        }
+
+        private static bool InBrowserDocument(AutomationElement element, AutomationElement root) {
+            AutomationElement ancestor = element;
+            for (int n = 0; n < 32 && ancestor != null && !ancestor.Equals(root); n++) {
+                if (ancestor.Current.ControlType == ControlType.Document) return true;
+                ancestor = TreeWalker.RawViewWalker.GetParent(ancestor);
+            }
+            return false;
+        }
+
+        private static string ChromeDocumentId(AutomationElement root) {
+            List<string> urls = new List<string>();
+            AutomationElementCollection edits = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+            foreach (AutomationElement el in edits) {
+                if (!String.Equals(el.Current.Name, "Address and search bar", StringComparison.Ordinal) || InBrowserDocument(el, root)) continue;
+                object pattern;
+                if (!el.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)) continue;
+                string url = ((ValuePattern)pattern).Current.Value ?? "";
+                if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url;
+                Uri uri;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || uri.Scheme != "https" || uri.Host != "docs.google.com" || !uri.IsDefaultPort || uri.UserInfo.Length != 0) continue;
+                Match match = Regex.Match(uri.AbsolutePath, @"^/document/d/([A-Za-z0-9_-]{1,200})/edit/?$");
+                if (match.Success) urls.Add(match.Groups[1].Value);
+            }
+            return urls.Count == 1 ? urls[0] : null;
+        }
+
+        private static List<AutomationElement> SemanticEdits(AutomationElement root, string controlName, string expectedValue, bool browser, bool docsTitle) {
+            List<AutomationElement> result = new List<AutomationElement>();
+            AutomationElementCollection edits = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+            if (edits.Count > 500) return result;
+            foreach (AutomationElement el in edits) {
+                if (!el.Current.IsEnabled || el.Current.IsOffscreen || el.Current.IsPassword) continue;
+                if (browser && !InBrowserDocument(el, root)) continue;
+                string name = el.Current.Name ?? "", id = el.Current.AutomationId ?? "";
+                bool named = docsTitle ? (name == "Document title" || name == "Rename" || id == "docs-title-input" || id == "docs-title-widget") :
+                    (name == controlName || id == controlName);
+                if (!named) continue;
+                object pattern;
+                if (!el.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)) continue;
+                ValuePattern valuePattern = (ValuePattern)pattern;
+                if (valuePattern.Current.IsReadOnly || valuePattern.Current.Value != expectedValue) continue;
+                result.Add(el);
+            }
+            return result;
+        }
+
+        // Notifications wake the verifier. Only a fresh scoped read can confirm a change.
+        private sealed class ControlWatch : IDisposable {
+            private readonly AutomationElement root;
+            private readonly AutoResetEvent changed = new AutoResetEvent(false);
+            private readonly StructureChangedEventHandler structure;
+            private readonly AutomationPropertyChangedEventHandler property;
+            private bool watchingStructure, watchingProperty;
+
+            public ControlWatch(AutomationElement element) {
+                root = element;
+                structure = delegate { Wake(); };
+                property = delegate { Wake(); };
+                // Some accessibility providers expose patterns but do not publish events.
+                try {
+                    Automation.AddStructureChangedEventHandler(root, TreeScope.Subtree, structure);
+                    watchingStructure = true;
+                } catch (InvalidOperationException) {} catch (COMException) {}
+                try {
+                    Automation.AddAutomationPropertyChangedEventHandler(root, TreeScope.Subtree,
+                        property, ValuePattern.ValueProperty, AutomationElement.NameProperty,
+                        AutomationElement.IsEnabledProperty, AutomationElement.IsOffscreenProperty);
+                    watchingProperty = true;
+                } catch (InvalidOperationException) {} catch (COMException) {}
+            }
+
+            private void Wake() {
+                try { changed.Set(); } catch (ObjectDisposedException) {}
+            }
+
+            public void Wait() { changed.WaitOne(125); }
+
+            public void Dispose() {
+                try { if (watchingStructure) Automation.RemoveStructureChangedEventHandler(root, structure); } catch (Exception) {}
+                try { if (watchingProperty) Automation.RemoveAutomationPropertyChangedEventHandler(root, property); } catch (Exception) {}
+                changed.Dispose();
+            }
+        }
+
+        private static bool ApproachControl(IntPtr hwnd, AutomationElement element) {
+            System.Windows.Point point;
+            POINT cursor;
+            if (!ItemPoint(element, out point) || GetForegroundWindow() != hwnd ||
+                !MoveMouseSmooth((int)point.X, (int)point.Y, 580)) return false;
+            Thread.Sleep(65);
+            return GetForegroundWindow() == hwnd && GetCursorPos(out cursor) &&
+                cursor.X == (int)point.X && cursor.Y == (int)point.Y &&
+                GetAncestor(WindowFromPoint(cursor), 2) == hwnd &&
+                element.Current.IsEnabled && !element.Current.IsOffscreen &&
+                !element.Current.IsPassword && HitItem(element, point);
+        }
+
+        public static string UIASemanticSet(long hwndNumber, uint pid, string title, string controlName, string oldValue, string newValue) {
+            IntPtr hwnd = new IntPtr(hwndNumber);
+            if (String.IsNullOrWhiteSpace(controlName) || !FocusSemanticWindow(hwnd, pid, title)) return SemanticFailure("Exact target window could not be focused. Nothing changed.");
+            bool browser = Process.GetProcessById((int)pid).ProcessName.Equals("chrome", StringComparison.OrdinalIgnoreCase);
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            using (var watch = new ControlWatch(root)) {
+                List<AutomationElement> candidates = SemanticEdits(root, controlName, oldValue, browser, false);
+                Stopwatch readiness = Stopwatch.StartNew();
+                while (candidates.Count == 0 && readiness.ElapsedMilliseconds < 500 && GetForegroundWindow() == hwnd && SemanticWindowMatches(hwnd, pid, title)) { watch.Wait(); candidates = SemanticEdits(root, controlName, oldValue, browser, false); }
+                if (candidates.Count != 1) return SemanticFailure("No unique editable semantic control matched the name and old value.");
+                if (GetForegroundWindow() != hwnd || !SemanticWindowMatches(hwnd, pid, title)) return SemanticFailure("Window changed during inspection.");
+                AutomationElement el = candidates[0];
+                if (!ApproachControl(hwnd, el)) return SemanticFailure("Field moved, lost focus or is covered. No edit attempted.");
+                candidates = SemanticEdits(root, controlName, oldValue, browser, false);
+                if (candidates.Count != 1 || !Automation.Compare(candidates[0], el) ||
+                    GetForegroundWindow() != hwnd || !SemanticWindowMatches(hwnd, pid, title))
+                    return SemanticFailure("Field identity changed before edit.");
+                ValuePattern vp = (ValuePattern)el.GetCurrentPattern(ValuePattern.Pattern);
+                if (vp.Current.Value != oldValue || vp.Current.IsReadOnly) return SemanticFailure("Field changed before mutation.");
+                vp.SetValue(newValue);
+                Stopwatch clock = Stopwatch.StartNew();
+                while (clock.ElapsedMilliseconds < 1500) {
+                    if (!SemanticWindowMatches(hwnd, pid, title)) return SemanticFailure("Window identity changed after mutation.");
+                    var after = SemanticEdits(root, controlName, newValue, browser, false);
+                    if (after.Count == 1 && Automation.Compare(el, after[0]) &&
+                        SemanticEdits(root, controlName, oldValue, browser, false).Count == 0)
+                        return "{\"success\":true,\"verified\":true,\"value\":\"" + EscapeJson(newValue) + "\"}";
+                    watch.Wait();
+                }
+                return SemanticFailure("New field value was not read back; outcome unconfirmed.");
+            }
+        }
+
+        private static List<AutomationElement> SemanticNamed(AutomationElement root, string name, bool browser) {
+            List<AutomationElement> result = new List<AutomationElement>();
+            AutomationElementCollection found = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
+            foreach (AutomationElement el in found) {
+                if (!el.Current.IsOffscreen && (!browser || InBrowserDocument(el, root))) result.Add(el);
+            }
+            return result;
+        }
+
+        public static string UIASemanticInvoke(long hwndNumber, uint pid, string title, string name, string expectedTitle, string expectedControl) {
+            IntPtr hwnd = new IntPtr(hwndNumber);
+            if (name.Length == 0 || expectedControl.Length == 0 || !FocusSemanticWindow(hwnd, pid, title)) return SemanticFailure("Target window or control not confirmed.");
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            using (var watch = new ControlWatch(root)) {
+                bool browser = Process.GetProcessById((int)pid).ProcessName.Equals("chrome", StringComparison.OrdinalIgnoreCase);
+                List<AutomationElement> controls = SemanticNamed(root, name, browser);
+                if (controls.Count != 1 || !controls[0].Current.IsEnabled) return SemanticFailure("No unique enabled named control.");
+                if (title == expectedTitle && SemanticNamed(root, expectedControl, browser).Count != 0) return SemanticFailure("Postcondition already present; cannot verify a change.");
+                if (!ApproachControl(hwnd, controls[0])) return SemanticFailure("Control moved, lost focus or is covered.");
+                var current = SemanticNamed(root, name, browser);
+                if (current.Count != 1 || !Automation.Compare(current[0], controls[0]) ||
+                    (title == expectedTitle && SemanticNamed(root, expectedControl, browser).Count != 0))
+                    return SemanticFailure("Control or expected state changed during pointer movement.");
+                object pattern;
+                if (!controls[0].TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) return SemanticFailure("Control does not expose semantic InvokePattern.");
+                if (GetForegroundWindow() != hwnd || !SemanticWindowMatches(hwnd, pid, title)) return SemanticFailure("Window changed before invocation.");
+                ((InvokePattern)pattern).Invoke();
+                Stopwatch clock = Stopwatch.StartNew();
+                while (clock.ElapsedMilliseconds < 1500) {
+                    if (SemanticWindowMatches(hwnd, pid, expectedTitle) && SemanticNamed(root, expectedControl, browser).Count == 1) return "{\"success\":true,\"verified\":true}";
+                    watch.Wait();
+                }
+                return SemanticFailure("Invoke attempted; expected visible control was not verified. Do not retry blindly.");
+            }
+        }
+
+        // Enumerate the actual picker so speech recognition ambiguities can be
+        // resolved by the user before any button is invoked.
+        public static string ChromePicker(long handle, uint pid, string requested) {
+            IntPtr hwnd = new IntPtr(handle);
+            if (!SemanticWindowMatches(hwnd, pid, "Google Chrome") ||
+                !Process.GetProcessById((int)pid).ProcessName.Equals("chrome", StringComparison.OrdinalIgnoreCase))
+                return SemanticFailure("No matching Chrome profile picker.");
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            var buttons = root.FindAll(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+            bool guest = false;
+            var names = new List<string>();
+            var matches = new List<AutomationElement>();
+            foreach (AutomationElement button in buttons) {
+                if (button.Current.IsOffscreen || !button.Current.IsEnabled || !InBrowserDocument(button, root)) continue;
+                string name = button.Current.Name.Trim();
+                if (name.Length == 0 || name.Length > 200) continue;
+                if (name.Equals("Guest mode", StringComparison.OrdinalIgnoreCase) || name.Equals("Browse as Guest", StringComparison.OrdinalIgnoreCase)) { guest = true; continue; }
+                if (name.Equals("Add", StringComparison.OrdinalIgnoreCase) || name.IndexOf("more", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                names.Add("\"" + EscapeJson(name) + "\"");
+                if (requested.Length > 0 && name.Equals(requested, StringComparison.OrdinalIgnoreCase)) matches.Add(button);
+            }
+            if (!guest) return SemanticFailure("Chrome is not showing a recognized profile picker.");
+            string choices = "[" + String.Join(",", names.ToArray()) + "]";
+            if (requested.Length == 0) return "{\"success\":true,\"visibleButtons\":" + choices + "}";
+            if (matches.Count != 1) return "{\"success\":false,\"error\":\"Profile label must match exactly once. Clarify ambiguous speech.\",\"visibleButtons\":" + choices + "}";
+            object pattern;
+            if (!matches[0].TryGetCurrentPattern(InvokePattern.Pattern, out pattern) || !FocusSemanticWindow(hwnd,pid,"Google Chrome"))
+                return SemanticFailure("Cannot invoke the identified profile button.");
+            ((InvokePattern)pattern).Invoke();
+            var timer = Stopwatch.StartNew();
+            while (timer.ElapsedMilliseconds < 4500) {
+                IntPtr active = GetForegroundWindow();
+                uint activePid;
+                GetWindowThreadProcessId(active, out activePid);
+                if (activePid == pid && !SemanticWindowMatches(hwnd,pid,"Google Chrome") &&
+                    ExactWindowTitle(active).EndsWith(" - Google Chrome", StringComparison.Ordinal))
+                    return "{\"success\":true,\"verified\":true,\"selectedButton\":\"" + EscapeJson(requested) + "\"}";
+                Thread.Sleep(100);
+            }
+            return SemanticFailure("Profile button invoked. Browser transition unconfirmed. Do not invoke it again.");
+        }
+
+        private static AutomationElement ChromePage(AutomationElement root) {
+            var docs = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+            AutomationElement page = null;
+            foreach (AutomationElement d in docs) {
+                if (d.Current.IsOffscreen || InBrowserDocument(TreeWalker.RawViewWalker.GetParent(d), root)) continue;
+                if (page != null) return null;
+                page = d;
+            }
+            return page;
+        }
+
+        private static string PageToken(AutomationElement page, AutomationElement root, long hwnd) {
+            var edits = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Address and search bar"));
+            foreach (AutomationElement e in edits) {
+                object vp;
+                if (InBrowserDocument(e,root) || !e.TryGetCurrentPattern(ValuePattern.Pattern,out vp)) continue;
+                string address = ((ValuePattern)vp).Current.Value;
+                if (String.IsNullOrEmpty(address)) return "";
+                using (var hash = System.Security.Cryptography.SHA256.Create()) {
+                    return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(hwnd + "|" + String.Join(",",page.GetRuntimeId()) + "|" + address))).Replace("-","");
+                }
+            }
+            return "";
+        }
+
+        private static AutomationElement PageItem(AutomationElement page,string name) {
+            AutomationElement target=null;
+            foreach (AutomationElement e in page.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.NameProperty,name))) {
+                if (e.Current.IsOffscreen || !e.Current.IsEnabled || e.Current.IsPassword || e.Current.ControlType==ControlType.Text) continue;
+                if (target!=null) return null;
+                target=e;
+            }
+            return target;
+        }
+
+        private static bool HitItem(AutomationElement target,System.Windows.Point p) {
+            var hit=AutomationElement.FromPoint(p);
+            for(int i=0;hit!=null && i<32;i++,hit=TreeWalker.RawViewWalker.GetParent(hit))
+                if(Automation.Compare(hit,target))return true;
+            return false;
+        }
+
+        private static bool ItemPoint(AutomationElement target,out System.Windows.Point point) {
+            if (target.TryGetClickablePoint(out point)) {
+                point = new System.Windows.Point(Math.Round(point.X),Math.Round(point.Y));
+                if (HitItem(target,point)) return true;
+            }
+            var rect=target.Current.BoundingRectangle;
+            if (rect.IsEmpty || rect.Width<1 || rect.Height<1) return false;
+            point=new System.Windows.Point(Math.Round(rect.Left+rect.Width/2),Math.Round(rect.Top+rect.Height/2));
+            return HitItem(target,point);
+        }
+
+        public static string ChromePagePointer(long handle,uint pid,string title,string action,string token,string name,string destination) {
+            IntPtr hwnd=new IntPtr(handle);
+            if (!Process.GetProcessById((int)pid).ProcessName.Equals("chrome",StringComparison.OrdinalIgnoreCase))
+                return SemanticFailure("The window no longer belongs to Chrome.");
+            if (!SemanticWindowMatches(hwnd,pid,title)) return SemanticFailure("Chrome changed window, page title or visibility before the gesture.");
+            if (!FocusSemanticWindow(hwnd,pid,title)) return SemanticFailure("Windows did not grant foreground focus to the selected Chrome tab.");
+            var root=AutomationElement.FromHandle(hwnd);
+            var page=ChromePage(root);
+            if(page==null)return SemanticFailure("No unique accessible page in this Chrome window.");
+            string current=PageToken(page,root,handle);
+            if(current.Length==0)return SemanticFailure("Could not identify the active Chrome address.");
+            if(action=="inspect"){
+                var names=new List<string>();
+                foreach(AutomationElement e in page.FindAll(TreeScope.Descendants,Condition.TrueCondition)){
+                    if(e.Current.IsOffscreen || e.Current.IsPassword || !e.Current.IsEnabled || e.Current.ControlType==ControlType.Text)continue;
+                    string label=e.Current.Name;
+                    if(String.IsNullOrWhiteSpace(label)||label.Length>200)continue;
+                    names.Add("\"" + EscapeJson(label) + "\"");
+                    if(names.Count>=100)break;
+                }
+                return "{\"success\":true,\"page_token\":\""+current+"\",\"visibleNames\":["+String.Join(",",names.ToArray())+"]}";
+            }
+            if(token!=current || (action!="click" && action!="move" && action!="drag"))return SemanticFailure("Page changed or invalid action. Inspect again.");
+            var source=PageItem(page,name);
+            var target=action=="drag"?PageItem(page,destination):source;
+            System.Windows.Point start,end;
+            if(source==null || target==null || !ItemPoint(source,out start) || !ItemPoint(target,out end))
+                return SemanticFailure("Missing, ambiguous or covered page control. No pointer action taken.");
+            if(GetForegroundWindow()!=hwnd || !MoveMouseSmooth((int)start.X,(int)start.Y,580))return SemanticFailure("Pointer unavailable.");
+            Thread.Sleep(60);
+            POINT cursor;
+            if(GetForegroundWindow()!=hwnd) return SemanticFailure("Chrome lost foreground during pointer movement.");
+            if(PageToken(page,root,handle)!=token) return SemanticFailure("Active Chrome page changed during pointer movement.");
+            if(!GetCursorPos(out cursor) || cursor.X!=(int)start.X || cursor.Y!=(int)start.Y) return SemanticFailure("Pointer moved away from the target.");
+            if(!HitItem(source,new System.Windows.Point(cursor.X,cursor.Y))) return SemanticFailure("Chrome control moved or became covered.");
+            if(action=="move")return "{\"success\":true,\"verified\":true,\"scope\":\"pointer_over_target\"}";
+            // UI Automation calls into Chrome can block while its OLE drag loop owns the mouse.
+            // Bind both endpoints before pressing. Use only local Win32 checks while held.
+            RECT bounds;
+            if(!ItemPoint(target,out end) || !GetWindowRect(hwnd,out bounds) || !GetCursorPos(out cursor) ||
+                !HitItem(source,new System.Windows.Point(cursor.X,cursor.Y)) || GetForegroundWindow()!=hwnd)
+                return SemanticFailure("The target moved before the gesture.");
+            if(!SendMouseInput(MOUSEEVENTF_LEFTDOWN))return SemanticFailure("Mouse press failed.");
+            bool released=false;
+            try {
+                if(action=="drag"){
+                    for(int step=1;step<=12;step++){
+                        RECT frame;
+                        if(GetForegroundWindow()!=hwnd || !SemanticWindowMatches(hwnd,pid,title) || !GetWindowRect(hwnd,out frame) || !frame.Equals(bounds))
+                            return SemanticFailure("Drag interrupted by target or focus change. Inspect outcome.");
+                        if(!SetCursorPos((int)Math.Round(start.X+(end.X-start.X)*step/12),(int)Math.Round(start.Y+(end.Y-start.Y)*step/12)))
+                            return SemanticFailure("Pointer movement failed.");
+                        Thread.Sleep(20);
+                    }
+                }
+                if(GetForegroundWindow()!=hwnd || !GetCursorPos(out cursor) || cursor.X!=(int)end.X || cursor.Y!=(int)end.Y || GetAncestor(WindowFromPoint(cursor),2)!=hwnd)return SemanticFailure("Drop or click target changed. Inspect outcome.");
+                released=SendMouseInput(MOUSEEVENTF_LEFTUP);
+            } finally { if(!released)SendMouseInput(MOUSEEVENTF_LEFTUP); }
+            if(!released)return SemanticFailure("Mouse release unconfirmed.");
+            return "{\"success\":true,\"verified\":true,\"scope\":\"pointer_delivery_only\",\"instruction\":\"Inspect the resulting page before claiming an application outcome.\"}";
+        }
+
+        private static bool SelectedChromeTabHasTitle(AutomationElement root, string expected) {
+            var tabs = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+            int matches = 0;
+            foreach (AutomationElement tab in tabs) {
+                object pattern;
+                if (tab.Current.IsOffscreen || InBrowserDocument(tab, root) || !tab.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern)) continue;
+                if (((SelectionItemPattern)pattern).Current.IsSelected &&
+                    (tab.Current.Name == expected || tab.Current.Name == expected + " - Google Docs")) matches++;
+            }
+            return matches == 1;
+        }
+
+        public static string UIASemanticDocRename(long hwndNumber, uint pid, string windowTitle, string oldTitle, string newTitle) {
+            IntPtr hwnd = new IntPtr(hwndNumber);
+            string suffix = " - Google Docs - Google Chrome";
+            if (windowTitle == oldTitle + " - Google Chrome") suffix = " - Google Chrome";
+            if (windowTitle != oldTitle + suffix || !FocusSemanticWindow(hwnd, pid, windowTitle) ||
+                !Process.GetProcessById((int)pid).ProcessName.Equals("chrome", StringComparison.OrdinalIgnoreCase)) return SemanticFailure("Exact Chrome document window not confirmed.");
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            string docId = ChromeDocumentId(root);
+            if (String.IsNullOrEmpty(docId)) return SemanticFailure("Could not verify the Google Docs document URL. Nothing changed.");
+            List<AutomationElement> candidates = SemanticEdits(root, "", oldTitle, true, true);
+            if (candidates.Count != 1) return SemanticFailure("Could not identify one editable document title in the page. Nothing changed.");
+            if (GetForegroundWindow() != hwnd || !SemanticWindowMatches(hwnd, pid, windowTitle) || ChromeDocumentId(root) != docId) return SemanticFailure("Document changed during inspection.");
+            ValuePattern vp = (ValuePattern)candidates[0].GetCurrentPattern(ValuePattern.Pattern);
+            if (vp.Current.Value != oldTitle || vp.Current.IsReadOnly) return SemanticFailure("Title changed before mutation.");
+            // ValuePattern targets the actual document control, never the browser omnibox.
+            candidates[0].SetFocus();
+            if (!candidates[0].Current.HasKeyboardFocus || GetForegroundWindow() != hwnd || ChromeDocumentId(root) != docId || vp.Current.Value != oldTitle)
+                return SemanticFailure("Document title lost focus before editing.");
+            vp.SetValue(newTitle);
+            // Docs commits title edits on blur. Move accessibility focus only;
+            // never send Enter/Tab into whichever application owns the keyboard.
+            if (vp.Current.Value == newTitle && candidates[0].Current.HasKeyboardFocus &&
+                GetForegroundWindow() == hwnd && ChromeDocumentId(root) == docId) {
+                var controls = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+                foreach (AutomationElement button in controls) {
+                    if (button.Current.IsOffscreen || !button.Current.IsEnabled || !button.Current.IsKeyboardFocusable || !InBrowserDocument(button, root)) continue;
+                    if (GetForegroundWindow() == hwnd && candidates[0].Current.HasKeyboardFocus && ChromeDocumentId(root) == docId) button.SetFocus();
+                    break;
+                }
+            }
+            // Do not send global Enter or retry if the application needs a different commit mechanism.
+            Stopwatch clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 3500) {
+                if (SemanticWindowMatches(hwnd, pid, newTitle + suffix) && ChromeDocumentId(root) == docId) {
+                    List<AutomationElement> verified = SemanticEdits(root, "", newTitle, true, true);
+                    if (verified.Count == 1 || SelectedChromeTabHasTitle(root, newTitle)) return "{\"success\":true,\"verified\":true,\"documentId\":\"" + EscapeJson(docId) +
+                        "\",\"oldTitle\":\"" + EscapeJson(oldTitle) + "\",\"newTitle\":\"" + EscapeJson(newTitle) +
+                        "\",\"windowTitle\":\"" + EscapeJson(newTitle + suffix) + "\"}";
+                }
+                Thread.Sleep(100);
+            }
+            return SemanticFailure("Title write attempted but the same document and new title were not verified. Inspect before retrying.");
         }
 
         public static bool ReleaseAllInputs() {
@@ -1202,6 +1677,16 @@ namespace Gemetron {
                     return UIAFind(DecodeBase64(args[0]), args.Length > 1 ? DecodeBase64(args[1]) : "");
                 case "uia-invoke":
                     return UIAInvoke(DecodeBase64(args[0]), args.Length > 1 ? DecodeBase64(args[1]) : "").ToString();
+                case "uia-semantic-set":
+                    return UIASemanticSet(long.Parse(args[0]), uint.Parse(args[1]), DecodeBase64(args[2]), DecodeBase64(args[3]), DecodeBase64(args[4]), DecodeBase64(args[5]));
+                case "uia-semantic-invoke":
+                    return UIASemanticInvoke(long.Parse(args[0]), uint.Parse(args[1]), DecodeBase64(args[2]), DecodeBase64(args[3]), DecodeBase64(args[4]), DecodeBase64(args[5]));
+                case "chrome-page-pointer":
+                    return ChromePagePointer(long.Parse(args[0]),uint.Parse(args[1]),DecodeBase64(args[2]),args[3],args[4],DecodeBase64(args[5]),DecodeBase64(args[6]));
+                case "chrome-profile-picker":
+                    return ChromePicker(long.Parse(args[0]),uint.Parse(args[1]),DecodeBase64(args[2]));
+                case "uia-semantic-doc-rename":
+                    return UIASemanticDocRename(long.Parse(args[0]), uint.Parse(args[1]), DecodeBase64(args[2]), DecodeBase64(args[3]), DecodeBase64(args[4]));
                 case "uia-set-value":
                     return UIASetValue(DecodeBase64(args[0]), DecodeBase64(args[1]),
                         args.Length > 2 ? DecodeBase64(args[2]) : "").ToString();
@@ -1219,6 +1704,8 @@ namespace Gemetron {
                     return RestoreWindow(args.Length > 0 ? args[0] : "").ToString();
                 case "close":
                     return CloseWindow(args.Length > 0 ? args[0] : "").ToString();
+                case "recover-hidden-chrome":
+                    return RecoverHiddenChrome();
                 case "list-windows":
                     return ListWindows();
                 default:

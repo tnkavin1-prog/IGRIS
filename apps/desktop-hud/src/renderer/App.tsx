@@ -1,10 +1,13 @@
-import { useState, useEffect, useRef } from 'react';
+import { romanizeTamil } from './tanglish-display.js';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import type {
   AgenticTask,
   BoundingBoxTarget,
   ChromeTabInfo,
   ConversationMessage,
+  ConversationSessionState,
   CrosshairTarget,
+  HardwareTelemetry,
   HUDSettings,
   HudDisplayMode,
   LiveHUDStatus,
@@ -15,14 +18,19 @@ import type {
 } from '../main/types.js';
 import { CompactHUD } from './CompactHUD.js';
 import { AdvancedConsole } from './AdvancedConsole.js';
-import { EmberHUD } from './EmberHUD.js';
+import { ObsidianHUD } from './ObsidianHUD.js';
 import { HudIcon } from './HudIcon.js';
+import { SpokenCaption } from './spoken-caption.js';
 import { AudioController } from './audio-controller.js';
+import { OrderedAudioSender } from './ordered-audio-sender.js';
+import type { AudioFrameMetadata } from '../main/audio-timeline.js';
 import { SoundEffectsEngine } from './sound-effects.js';
 import { loadAppearance, saveAppearance, type HudAppearance } from './appearance.js';
 import { resolveInitialDisplayMode } from '../main/display-mode.js';
 import { useModeTransition } from './hooks/useModeTransition.js';
 import { ResizeHandles } from './ResizeHandles.js';
+import { mergeConversationMessage } from './obsidian/stream-merge.js';
+import { projectSessionEvent } from '../main/conversation-projection.js';
 import './types.js';
 
 function withTimeout<T>(operation: Promise<T>, timeoutMs: number, message: string): Promise<T> {
@@ -37,9 +45,23 @@ function withTimeout<T>(operation: Promise<T>, timeoutMs: number, message: strin
   });
 }
 
+/**
+ * Merge a streamed fragment without corrupting fenced code or inline SVG.
+ * (Implementation lives in obsidian/stream-merge.ts so it is unit-testable.)
+ */
+
 export function App() {
   const [status, setStatus] = useState<LiveHUDStatus>('idle');
   const [conversation, setConversation] = useState<ConversationMessage[]>([]);
+  const displayConversation = useMemo(
+    () =>
+      conversation.map((message) =>
+        message.text && (message.kind === 'user' || message.kind === 'assistant')
+          ? { ...message, text: romanizeTamil(message.text) }
+          : message,
+      ),
+    [conversation],
+  );
   const [blackboardLesson, setBlackboardLesson] = useState<VisualBlackboardLesson | null>(null);
   const [activeTab, setActiveTab] = useState<ChromeTabInfo | null>(null);
   const [chromeConnected, setChromeConnected] = useState(false);
@@ -87,6 +109,7 @@ export function App() {
     active: false,
     workflowActive: false,
   });
+  const [hardware, setHardware] = useState<HardwareTelemetry | null>(null);
 
   const audioControllerRef = useRef<AudioController | null>(null);
   const soundEngineRef = useRef<SoundEffectsEngine | null>(null);
@@ -98,6 +121,11 @@ export function App() {
   const displayModeRef = useRef(displayMode);
   const statusRef = useRef(status);
   const sessionGenerationRef = useRef(0);
+  const conversationStateRef = useRef<ConversationSessionState>({
+    sessionId: '',
+    revision: -1,
+    messages: [],
+  });
   const currentTaskRef = useRef(currentTask);
   useEffect(() => {
     currentTaskRef.current = currentTask;
@@ -144,10 +172,21 @@ export function App() {
 
   useEffect(() => {
     // 1. Initialize Audio Controller & Sound Effects Engine
-    const audioCtrl = new AudioController((chunk) => {
-      if (window.geminiHUD?.gemini) {
-        void window.geminiHUD.gemini.sendAudioChunk(chunk);
-      }
+    const audioSender = new OrderedAudioSender<{ chunk: string; metadata: AudioFrameMetadata }>(
+      ({ chunk, metadata }) =>
+        withTimeout(
+          window.geminiHUD.gemini.sendAudioChunk(chunk, metadata),
+          1000,
+          'Microphone IPC timeout',
+        ),
+      (message) => {
+        setExportNotice(message);
+        handleStopSession();
+      },
+    );
+    const audioCtrl = new AudioController((chunk, metadata) => {
+      if (!metadata || !window.geminiHUD?.gemini) return;
+      audioSender.push({ chunk, metadata });
     });
     audioCtrl.setVolume(settings.soundVolume ?? 0.5);
     audioCtrl.setMuted(settings.soundEffectsEnabled === false);
@@ -157,6 +196,9 @@ export function App() {
       handleStopSession();
     };
     let captureEpoch = 0;
+    let activeCaptureId: string | null = null;
+    let captureStarting = false;
+    let lastAudioOutputSequence = -1;
 
     const soundEngine = new SoundEffectsEngine({
       volume: settings.soundVolume ?? 0.5,
@@ -222,6 +264,32 @@ export function App() {
 
     // 3. Subscribe to IPC Events
     const cleanups: Array<() => void> = [];
+    // Keep the complete session projection authoritative. Pace only the visible speech bubble.
+    let speech: { id: string; line: SpokenCaption } | null = null;
+    let tick: number | undefined;
+    const clearSpeech = () => {
+      window.clearTimeout(tick);
+      tick = undefined;
+      speech = null;
+    };
+    const paint = (messages: ConversationMessage[]) => {
+      if (!speech) return setConversation(messages);
+      const id = speech.id;
+      const current = messages.find((m) => m.id === id);
+      if (!current) {
+        clearSpeech();
+        return setConversation(messages);
+      }
+      const visible = speech.line.visible(audioCtrl.playbackClock().now);
+      setConversation(messages.map((m) => (m.id === id ? { ...m, text: visible } : m)));
+      if (visible !== current.text && tick === undefined) {
+        tick = window.setTimeout(() => {
+          tick = undefined;
+          paint(conversationStateRef.current.messages);
+        }, 55);
+      }
+    };
+    cleanups.push(clearSpeech);
 
     cleanups.push(
       window.geminiHUD.windowControl.onMaximizedChanged((max) => {
@@ -242,98 +310,158 @@ export function App() {
       }),
     );
 
+    if (window.geminiHUD.gemini.onSettingsChanged) {
+      cleanups.push(window.geminiHUD.gemini.onSettingsChanged(setSettings));
+    }
     cleanups.push(
       window.geminiHUD.gemini.onStatusChanged((newStatus) => {
         statusRef.current = newStatus;
         setStatus(newStatus);
         if (newStatus === 'listening') {
           const epoch = captureEpoch;
-          void audioCtrl.startCapture().then((started) => {
-            if (started || epoch !== captureEpoch || statusRef.current === 'idle') return;
-            setExportNotice(
-              audioCtrl.lastError ?? 'Microphone unavailable. Check your input device.',
-            );
-            handleStopSession();
-          });
+          if (activeCaptureId || captureStarting) return;
+          captureStarting = true;
+          void (async () => {
+            const id = await window.geminiHUD.gemini.getAudioStreamId();
+            if (epoch !== captureEpoch || !id) return false;
+            activeCaptureId = id;
+            audioSender.reset();
+            audioCtrl.setStreamId(id);
+            return audioCtrl.startCapture();
+          })()
+            .catch(() => false)
+            .then((started) => {
+              if (epoch === captureEpoch) captureStarting = false;
+              if (started || epoch !== captureEpoch || statusRef.current === 'idle') return;
+              setExportNotice(
+                audioCtrl.lastError ?? 'Microphone unavailable. Check your input device.',
+              );
+              handleStopSession();
+            });
         } else if (['connecting', 'idle', 'closed', 'error'].includes(newStatus)) {
           captureEpoch++;
+          activeCaptureId = null;
+          captureStarting = false;
           if (newStatus !== 'connecting') sessionGenerationRef.current++;
+          audioSender.reset();
           audioCtrl.stopCapture();
+          if (speech) {
+            clearSpeech();
+            setConversation(conversationStateRef.current.messages);
+          }
           audioCtrl.clearPlayback();
         }
       }),
     );
 
+    // The main process owns conversation state. The legacy channel remains for
+    // local notices and older fixture harnesses, not streamed production history.
+    const bridge = window.geminiHUD.gemini;
+    let projectionDisposed = false;
+    let snapshotPending = false;
+    let requiredRevision = -1;
+    const recoverSnapshot = () => {
+      if (snapshotPending || projectionDisposed || !bridge.getConversationState) return;
+      snapshotPending = true;
+      let received = false;
+      void bridge
+        .getConversationState()
+        .then((snapshot) => {
+          received = true;
+          if (projectionDisposed || snapshot.revision < conversationStateRef.current.revision)
+            return;
+          conversationStateRef.current = snapshot;
+          paint(snapshot.messages);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          snapshotPending = false;
+          // A new event can arrive while the snapshot IPC is in flight.
+          if (
+            received &&
+            !projectionDisposed &&
+            requiredRevision > conversationStateRef.current.revision
+          )
+            recoverSnapshot();
+        });
+    };
+    if (bridge.onConversationSessionEvent) {
+      cleanups.push(() => {
+        projectionDisposed = true;
+      });
+      cleanups.push(
+        bridge.onConversationSessionEvent((event) => {
+          const previous = conversationStateRef.current;
+          if (event.revision <= previous.revision) return;
+          const next = projectSessionEvent(previous, event);
+          if (next === previous) {
+            requiredRevision = Math.max(requiredRevision, event.revision);
+            recoverSnapshot();
+            return;
+          }
+          conversationStateRef.current = next;
+          const message = event.type === 'upsert' ? event.message : null;
+          if (event.type === 'reset' || message?.kind === 'user') clearSpeech();
+          if (message?.spoken && message.text) {
+            if (speech?.id !== message.id) speech = { id: message.id, line: new SpokenCaption() };
+            const { now, end } = audioCtrl.playbackClock();
+            speech.line.append(message.text, now, end);
+          }
+          paint(next.messages);
+          if (event.type === 'reset') setBlackboardLesson(null);
+        }),
+      );
+      recoverSnapshot();
+    }
     cleanups.push(
       window.geminiHUD.gemini.onConversationMessage((msg) => {
-        setConversation((prev) => {
-          if (prev.length === 0) return [msg];
-          const lastIndex = prev.length - 1;
-          const last = prev[lastIndex];
-          if (!last) return [...prev, msg];
-
-          // Merge assistant streaming fragments into a single coherent paragraph
-          if (msg.kind === 'assistant' && last.kind === 'assistant' && msg.id === last.id) {
-            const incoming = msg.text || '';
-            let existing = last.text || '';
-            if (existing && incoming) {
-              const needsSpace =
-                !existing.endsWith(' ') &&
-                !existing.endsWith('\n') &&
-                !incoming.startsWith(' ') &&
-                !/^[.,!?;:'")]/.test(incoming);
-              if (needsSpace) {
-                existing += ' ';
-              }
-            }
-            const updated: ConversationMessage = {
-              ...last,
-              id: last.id || msg.id,
-              text: existing + incoming,
-              sources: msg.sources?.length ? msg.sources : last.sources,
-            };
-            const next = [...prev];
-            next[lastIndex] = updated;
-            return next;
-          }
-
-          // Merge consecutive user speech fragments into a single coherent paragraph
-          if (msg.kind === 'user' && last.kind === 'user' && msg.id === last.id) {
-            const incoming = msg.text || '';
-            let existing = last.text || '';
-            if (existing && incoming) {
-              const needsSpace =
-                !existing.endsWith(' ') &&
-                !existing.endsWith('\n') &&
-                !incoming.startsWith(' ') &&
-                !/^[.,!?;:'")]/.test(incoming);
-              if (needsSpace) {
-                existing += ' ';
-              }
-            }
-            const updated: ConversationMessage = {
-              ...last,
-              id: last.id || msg.id,
-              text: existing + incoming,
-            };
-            const next = [...prev];
-            next[lastIndex] = updated;
-            return next;
-          }
-
-          return [...prev, msg];
-        });
+        setConversation((prev) => mergeConversationMessage(prev, msg));
       }),
     );
 
     cleanups.push(
       window.geminiHUD.gemini.onBlackboardLesson((lesson) => {
         setBlackboardLesson(lesson);
+        const markup = typeof lesson?.svgMarkup === 'string' ? lesson.svgMarkup : '';
+        if (!/<svg[\s>]/i.test(markup) || !/<\/svg>/i.test(markup)) return;
+        const title =
+          typeof lesson.title === 'string' && lesson.title.trim()
+            ? lesson.title.trim()
+            : 'Visual artifact';
+        const messageId = `board_${lesson.id}`;
+        // The live model answers "draw an SVG" through teach_visual_blackboard.
+        // Surface that lesson in the Obsidian conversation as a real artifact,
+        // where every other generated SVG is displayed.
+        setConversation((prev) => {
+          if (prev.some((m) => m.id === messageId)) return prev;
+          return [
+            ...prev,
+            {
+              id: messageId,
+              kind: 'assistant',
+              text: title,
+              title,
+              svgMarkup: markup,
+              at: Date.now(),
+            },
+          ];
+        });
       }),
     );
 
     cleanups.push(
       window.geminiHUD.gemini.onAudioChunk((chunk) => {
+        if (!['listening', 'speaking', 'thinking'].includes(statusRef.current)) return;
+        if (
+          !Number.isSafeInteger(chunk.sequence) ||
+          chunk.sequence! <= lastAudioOutputSequence ||
+          !Number.isFinite(chunk.receivedAtMs) ||
+          Date.now() - chunk.receivedAtMs! > 1500 ||
+          chunk.receivedAtMs! - Date.now() > 100
+        )
+          return;
+        if (chunk.mimeType !== 'audio/pcm;rate=24000') return;
+        lastAudioOutputSequence = chunk.sequence!;
         audioCtrl.playChunk(chunk.data);
       }),
     );
@@ -346,6 +474,7 @@ export function App() {
 
     cleanups.push(
       window.geminiHUD.gemini.onInterrupted(() => {
+        clearSpeech();
         audioCtrl.clearPlayback();
         // Barge-in: the user spoke over the assistant. If a workflow task is
         // running, pause it so the user's new instruction is not lost inside
@@ -442,6 +571,19 @@ export function App() {
       }),
     );
 
+    // Hardware telemetry polling
+    const hwTimer = window.setInterval(async () => {
+      if (window.geminiHUD?.telemetry?.getHardwareMetrics) {
+        try {
+          const hw = await window.geminiHUD.telemetry.getHardwareMetrics();
+          setHardware(hw);
+        } catch {
+          // ignore
+        }
+      }
+    }, 2500);
+    cleanups.push(() => window.clearInterval(hwTimer));
+
     // Global Emergency Killswitch Keydown Handler: Ctrl+Alt+K or Escape x3
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.altKey && (e.key === 'k' || e.key === 'K')) {
@@ -495,6 +637,7 @@ export function App() {
       captureEpoch++;
       sessionGenerationRef.current++;
       audioCtrl.onError = null;
+      audioSender.reset();
       audioCtrl.stopCapture();
       audioCtrl.clearPlayback();
       soundEngine.close();
@@ -546,12 +689,12 @@ export function App() {
   ): Promise<{ ok: boolean; message: string }> => {
     const trimmed = apiKey.trim();
     if (!trimmed) return { ok: false, message: 'Paste a Gemini API key first.' };
-    if (!window.geminiHUD) return { ok: false, message: 'Gematron settings are unavailable.' };
+    if (!window.geminiHUD) return { ok: false, message: 'IGRIS settings are unavailable.' };
     try {
       handleStopSession();
       await window.geminiHUD.gemini.disconnect().catch(() => undefined);
       await window.geminiHUD.gemini.updateSettings({ apiKey: trimmed });
-      setSettings((previous) => ({ ...previous, apiKey: trimmed }));
+      setSettings(await window.geminiHUD.gemini.getSettings());
       return { ok: true, message: 'Key saved securely. Tap the orb to reconnect.' };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -591,7 +734,7 @@ export function App() {
       const ok = await withTimeout(
         window.geminiHUD.gemini.connect(),
         10_000,
-        'Gematron could not start the Gemini connection. Check the API key and network, then retry.',
+        'IGRIS could not start the Gemini connection. Check the API key and network, then retry.',
       );
       if (generation !== sessionGenerationRef.current) return;
       if (!ok) {
@@ -619,6 +762,30 @@ export function App() {
     });
   };
 
+  const handleNewSession = async (): Promise<boolean> => {
+    const bridge = window.geminiHUD;
+    if (!bridge) return false;
+    sessionGenerationRef.current++;
+    audioControllerRef.current?.stopCapture();
+    audioControllerRef.current?.clearPlayback();
+    try {
+      const ok = await bridge.gemini.resetConversation();
+      if (!ok) {
+        setExportNotice('Could not finish stopping the old session. Try again.');
+        return false;
+      }
+      statusRef.current = 'idle';
+      setStatus('idle');
+      setConversation([]);
+      setBlackboardLesson(null);
+      setExportNotice(null);
+      return true;
+    } catch {
+      setExportNotice('Could not reset the conversation.');
+      return false;
+    }
+  };
+
   // Closing the floating window must end the voice session too: otherwise the
   // agent keeps listening and replying from the tray after the UI disappears.
   const handleClose = () => {
@@ -626,9 +793,16 @@ export function App() {
     window.geminiHUD?.windowControl.close();
   };
 
-  const handleSendText = (text: string) => {
-    if (!window.geminiHUD) return;
-    window.geminiHUD.gemini.sendText(text);
+  const handleSendText = async (text: string): Promise<boolean> => {
+    if (!window.geminiHUD) return false;
+    try {
+      const accepted = await window.geminiHUD.gemini.sendText(text);
+      if (!accepted) setExportNotice('Message not sent. Connect Gemini or retry when ready.');
+      return accepted;
+    } catch {
+      setExportNotice('Message could not be sent. Retry when ready.');
+      return false;
+    }
   };
 
   const handleTogglePin = async () => {
@@ -669,13 +843,13 @@ export function App() {
   const handleExportSession = async () => {
     if (!window.geminiHUD) return;
     const res = await window.geminiHUD.session.exportNotes({
-      conversation,
+      conversation: conversation.filter((message) => !message.imageGallery),
       blackboard: blackboardLesson,
       activeTabTitle: activeTab?.title || activeTab?.url,
       currentTask,
     });
     if (res.ok) {
-      setExportNotice('Audit dossier & notes saved to the Gemetron notes folder (.md & .html)');
+      setExportNotice('Audit dossier & notes saved to the IGRIS notes folder (.md & .html)');
     } else {
       setExportNotice('Export error: ' + (res.error || 'unknown'));
     }
@@ -808,9 +982,9 @@ export function App() {
 
   if (renderMode === 'full') {
     return (
-      <EmberHUD
+      <ObsidianHUD
         status={status}
-        conversation={conversation}
+        conversation={displayConversation}
         settings={settings}
         soundMuted={soundMuted}
         soundVolume={soundVolume}
@@ -818,9 +992,12 @@ export function App() {
         notice={exportNotice}
         onTogglePin={handleTogglePin}
         onMinimize={() => window.geminiHUD?.windowControl.minimize()}
+        isMaximized={isMaximized}
+        onToggleMaximize={handleToggleMaximize}
         onClose={handleClose}
         onStartSession={handleStartSession}
         onStopSession={handleStopSession}
+        onNewSession={handleNewSession}
         onToggleSoundMute={handleToggleSoundMute}
         onSoundVolumeChange={handleSoundVolumeChange}
         onAutoApproveChange={handleAutoApproveChange}
@@ -828,7 +1005,34 @@ export function App() {
         onSaveApiKey={handleSaveGeminiApiKey}
         onCollapseToBar={handleCollapseToBar}
         onCollapseToOrb={handleCollapseToOrb}
-        onOpenConsole={() => setDisplayMode('advanced')}
+        onOpenConsole={() => setDisplayMode('console')}
+        onTestApiKey={async () => {
+          await window.geminiHUD?.gemini.testApiKey('');
+        }}
+        onSendWithImage={async (text, base64) => {
+          if (window.geminiHUD?.gemini) {
+            await window.geminiHUD.gemini.sendFrame(base64);
+            return handleSendText(text || 'Describe this image in detail.');
+          }
+          return false;
+        }}
+        onSummarizeScreen={async () => {
+          if (window.geminiHUD?.computer) {
+            const shot = await window.geminiHUD.computer.captureScreen();
+            await window.geminiHUD.gemini?.sendFrame(shot.data);
+            setExportNotice(`Desktop Scanned (${shot.width}x${shot.height}) → Gemini Vision`);
+            window.geminiHUD.gemini?.sendText(
+              'Summarize what is currently on my screen clearly and concisely.',
+            );
+          }
+        }}
+        onExportSession={handleExportSession}
+        hardware={hardware ?? undefined}
+        activeTab={activeTab}
+        chromeConnected={chromeConnected}
+        currentTask={currentTask}
+        pendingApproval={pendingApproval}
+        telemetry={telemetry ?? undefined}
       />
     );
   }
@@ -838,7 +1042,7 @@ export function App() {
       <>
         <CompactHUD
           status={status}
-          conversation={conversation}
+          conversation={displayConversation}
           blackboardLesson={blackboardLesson}
           activeTab={activeTab}
           chromeConnected={chromeConnected}
@@ -891,54 +1095,107 @@ export function App() {
   }
 
   if (renderMode === 'advanced') {
-    return <AdvancedConsole
-      status={status} conversation={conversation} settings={settings} telemetry={telemetry}
-      pinned={isPinned} chromeConnected={chromeConnected} notice={exportNotice}
-      onAction={(action, payload) => {
-        switch (action) {
-          case 'return-normal': setDisplayMode('console'); break;
-          case 'toggle-pin': void handleTogglePin(); break;
-          case 'export-session': void handleExportSession(); break;
-          case 'close': handleClose(); break;
-          case 'start-session': void handleStartSession(); break;
-          case 'stop-session': handleStopSession(); break;
-          case 'send-text': {
-            const text = typeof payload?.text === 'string' ? payload.text.trim() : '';
-            if (!text) break;
-            sendAdvancedText(text);
-            break;
-          }
-          case 'clean-downloads': void handleStartAutonomousTask('Review the Downloads folder, identify duplicates and stale installers, and propose an organized cleanup. Do not delete or move files without explicit approval.'); break;
-          case 'focus-session': void handleStartAutonomousTask('Start a focused study session. Inspect the desktop and propose a distraction-reducing setup. Ask before changing windows or settings.'); break;
-          case 'summarize-screen': void (async () => {
-            if (!['listening', 'thinking', 'speaking'].includes(statusRef.current)) {
-              await handleStartSession();
-              await new Promise((resolve) => window.setTimeout(resolve, 2500));
+    return (
+      <AdvancedConsole
+        status={status}
+        conversation={displayConversation}
+        settings={settings}
+        telemetry={telemetry}
+        pinned={isPinned}
+        chromeConnected={chromeConnected}
+        notice={exportNotice}
+        onAction={(action, payload) => {
+          switch (action) {
+            case 'return-normal':
+              setDisplayMode('console');
+              break;
+            case 'toggle-pin':
+              void handleTogglePin();
+              break;
+            case 'export-session':
+              void handleExportSession();
+              break;
+            case 'close':
+              handleClose();
+              break;
+            case 'start-session':
+              void handleStartSession();
+              break;
+            case 'stop-session':
+              handleStopSession();
+              break;
+            case 'send-text': {
+              const text = typeof payload?.text === 'string' ? payload.text.trim() : '';
+              if (!text) break;
+              sendAdvancedText(text);
+              break;
             }
-            await handleScanDesktop();
-            sendAdvancedText('Summarize the current desktop screenshot I just shared. Give the key points and visible next actions.');
-          })(); break;
-          case 'explain-board': {
-            const tex = typeof payload?.tex === 'string' ? payload.tex : '';
-            if (tex) sendAdvancedText(`Explain this formula and give a concise worked example: ${tex}`);
-            break;
+            case 'clean-downloads':
+              void handleStartAutonomousTask(
+                'Review the Downloads folder, identify duplicates and stale installers, and propose an organized cleanup. Do not delete or move files without explicit approval.',
+              );
+              break;
+            case 'focus-session':
+              void handleStartAutonomousTask(
+                'Start a focused study session. Inspect the desktop and propose a distraction-reducing setup. Ask before changing windows or settings.',
+              );
+              break;
+            case 'summarize-screen':
+              void (async () => {
+                if (!['listening', 'thinking', 'speaking'].includes(statusRef.current)) {
+                  await handleStartSession();
+                  await new Promise((resolve) => window.setTimeout(resolve, 2500));
+                }
+                await handleScanDesktop();
+                sendAdvancedText(
+                  'Summarize the current desktop screenshot I just shared. Give the key points and visible next actions.',
+                );
+              })();
+              break;
+            case 'explain-board': {
+              const tex = typeof payload?.tex === 'string' ? payload.tex : '';
+              if (tex)
+                sendAdvancedText(`Explain this formula and give a concise worked example: ${tex}`);
+              break;
+            }
+            case 'slide-board':
+              void handleStartAutonomousTask(
+                'Create a concise study slide deck about the current whiteboard topic. Ask before saving or overwriting files.',
+              );
+              break;
+            case 'launch-browser':
+              void window.geminiHUD?.cdp.launchChrome();
+              break;
+            case 'kill-switch':
+              void handleEmergencyStop('Advanced console kill switch activated');
+              break;
+            case 'set-pin':
+              if (payload?.value !== isPinned) void handleTogglePin();
+              break;
+            case 'set-wake-word':
+              handleWakeWordChange(Boolean(payload?.value));
+              break;
+            case 'set-auto-approve':
+              handleAutoApproveChange(Boolean(payload?.value));
+              break;
+            case 'set-sound':
+              handleToggleSoundMute();
+              break;
+            case 'ask-all-models':
+            case 'not-connected':
+              setExportNotice(
+                action === 'ask-all-models'
+                  ? 'Multi-model dispatch is not connected yet.'
+                  : `${String(payload?.feature || 'This integration')} is not connected.`,
+              );
+              window.setTimeout(() => setExportNotice(null), 3500);
+              break;
+            default:
+              break;
           }
-          case 'slide-board': void handleStartAutonomousTask('Create a concise study slide deck about the current whiteboard topic. Ask before saving or overwriting files.'); break;
-          case 'launch-browser': void window.geminiHUD?.cdp.launchChrome(); break;
-          case 'kill-switch': void handleEmergencyStop('Advanced console kill switch activated'); break;
-          case 'set-pin': if (payload?.value !== isPinned) void handleTogglePin(); break;
-          case 'set-wake-word': handleWakeWordChange(Boolean(payload?.value)); break;
-          case 'set-auto-approve': handleAutoApproveChange(Boolean(payload?.value)); break;
-          case 'set-sound': handleToggleSoundMute(); break;
-          case 'ask-all-models':
-          case 'not-connected':
-            setExportNotice(action === 'ask-all-models' ? 'Multi-model dispatch is not connected yet.' : `${String(payload?.feature || 'This integration')} is not connected.`);
-            window.setTimeout(() => setExportNotice(null), 3500);
-            break;
-          default: break;
-        }
-      }}
-    />;
+        }}
+      />
+    );
   }
 
   const isLive = ['connecting', 'listening', 'speaking', 'thinking'].includes(status);
@@ -966,7 +1223,7 @@ export function App() {
             onClick={() => setDisplayMode('full')}
           />
           <div className="info" role="status">
-            <small>Gemetron · {statusLabel}</small>
+            <small>IGRIS · {statusLabel}</small>
             <div>{exportNotice || (isLive ? 'Escape to stop' : 'Ready to talk')}</div>
           </div>
           {taskInterrupted ? (

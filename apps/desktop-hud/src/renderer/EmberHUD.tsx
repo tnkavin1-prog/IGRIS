@@ -340,13 +340,17 @@ export function EmberHUD({
           type="button"
           className="orb-wrap"
           role="button"
-          aria-label={isLive ? 'Stop session' : 'Talk to Gematron'}
+          aria-label={isLive ? 'Stop session' : 'Talk to IGRIS'}
           {...orbDrag}
         >
           <EmberOrb state={orbState} />
         </button>
 
-        <div className={`transcript ${reveal ? 'show' : ''}`} aria-hidden="true" ref={transcriptRef}>
+        <div
+          className={`transcript ${reveal ? 'show' : ''}`}
+          aria-hidden="true"
+          ref={transcriptRef}
+        >
           {words.map((word, index) => (
             <Fragment key={`${index}-${word}`}>
               <span
@@ -439,7 +443,7 @@ export function EmberHUD({
                 <div className="em-row">
                   <div>
                     Always on top
-                    <small>Keep Gematron above other windows</small>
+                    <small>Keep IGRIS above other windows</small>
                   </div>
                   <button
                     type="button"
@@ -479,7 +483,11 @@ export function EmberHUD({
                       type="password"
                       value={apiKeyDraft}
                       onChange={(event) => setApiKeyDraft(event.target.value)}
-                      placeholder={settings.apiKey ? 'Saved key hidden · paste replacement' : 'Paste Gemini API key'}
+                      placeholder={
+                        (settings.apiKeyConfigured ?? Boolean(settings.apiKey))
+                          ? 'Saved key hidden · paste replacement'
+                          : 'Paste Gemini API key'
+                      }
                       autoComplete="new-password"
                       spellCheck={false}
                       aria-label="Gemini API key"
@@ -488,8 +496,14 @@ export function EmberHUD({
                       Save
                     </button>
                   </div>
-                  <small>Stored encrypted on this PC. Paste a new key to replace the current one.</small>
-                  {apiKeyMessage && <div className="em-api-key-message" role="status">{apiKeyMessage}</div>}
+                  <small>
+                    Stored encrypted on this PC. Paste a new key to replace the current one.
+                  </small>
+                  {apiKeyMessage && (
+                    <div className="em-api-key-message" role="status">
+                      {apiKeyMessage}
+                    </div>
+                  )}
                 </form>
               </div>
             </div>
@@ -527,7 +541,7 @@ export function EmberHUD({
                 </div>
                 <div className="em-row">
                   <div>
-                    Wake word "Hey Gematron"
+                    Wake word "Hey IGRIS"
                     <small>Windows speech, local while idle</small>
                   </div>
                   <button

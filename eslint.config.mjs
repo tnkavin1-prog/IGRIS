@@ -19,6 +19,8 @@ export default tseslint.config(
       '.chrome-debug-profile/**',
       '.chrome-debug-data/**',
       '.agents/**',
+      '.agent/**',
+      '.tmp/**',
       'notes/**',
       'temp/**',
       'runtime/**',

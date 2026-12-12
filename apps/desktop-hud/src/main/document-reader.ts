@@ -18,9 +18,15 @@ const END_OF_CENTRAL_DIRECTORY = 0x06054b50;
 const CENTRAL_DIRECTORY_ENTRY = 0x02014b50;
 const LOCAL_FILE_HEADER = 0x04034b50;
 const MAX_COMMENT = 0xffff;
+const MAX_ZIP_BYTES = 20 * 1024 * 1024;
+const MAX_UNCOMPRESSED_ENTRY_BYTES = 20 * 1024 * 1024;
+const MAX_DOCX_OUTPUT_CHARS = 100_000;
 
 /** Parse every entry out of a ZIP archive, supporting stored and deflated data. */
 export function readZipEntries(buffer: Buffer): Map<string, Buffer> {
+  if (buffer.length > MAX_ZIP_BYTES) {
+    throw new ZipFormatError(`Archive exceeds ${MAX_ZIP_BYTES} byte limit.`);
+  }
   let end = -1;
   const firstPossible = Math.max(0, buffer.length - 22 - MAX_COMMENT);
   for (let offset = buffer.length - 22; offset >= firstPossible; offset--) {
@@ -67,9 +73,13 @@ export function readZipEntries(buffer: Buffer): Map<string, Buffer> {
     }
     const payload = buffer.subarray(dataStart, dataEnd);
     if (method === 0) {
+      if (payload.length > MAX_UNCOMPRESSED_ENTRY_BYTES) {
+        throw new ZipFormatError(`Entry "${name}" exceeds uncompressed size limit.`);
+      }
       entries.set(name, Buffer.from(payload));
     } else if (method === 8) {
-      entries.set(name, inflateRawSync(payload));
+      const inflated = inflateRawSync(payload, { maxOutputLength: MAX_UNCOMPRESSED_ENTRY_BYTES });
+      entries.set(name, inflated);
     } else {
       throw new ZipFormatError(`Entry "${name}" uses unsupported compression method ${method}.`);
     }
@@ -125,7 +135,60 @@ export function extractDocxText(buffer: Buffer): string {
     .replace(/\r\n?/g, '\n')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
-    .trim();
+    .trim()
+    .slice(0, MAX_DOCX_OUTPUT_CHARS);
+}
+
+/* ------------------------------------------------------------------- pptx */
+
+/** A slide recovered from a .pptx archive, independent of PowerPoint. */
+export interface PptxSlide {
+  /** 1-based slide position in the deck. */
+  index: number;
+  /** Best-effort title: the first visible text run on the slide. */
+  title: string;
+  /** All visible text on the slide, joined by spaces. */
+  text: string;
+  /** Approximate shape count on the slide. */
+  shapes: number;
+}
+
+const SLIDE_ENTRY = /^ppt\/slides\/slide(\d+)\.xml$/i;
+
+/**
+ * Read the slides of a `.pptx` archive without PowerPoint.
+ *
+ * A .pptx is a ZIP archive; each slide lives in `ppt/slides/slideN.xml` with
+ * visible text in `<a:t>` elements. Parsing the archive directly lets the HUD
+ * verify slide count, titles and body text after a save, independent of the
+ * application that wrote the file.
+ */
+export function extractPptxSlides(buffer: Buffer): { slides: PptxSlide[] } {
+  const entries = readZipEntries(buffer);
+  const slideKeys = [...entries.keys()]
+    .filter((name) => SLIDE_ENTRY.test(name))
+    .sort((left, right) => {
+      const ln = Number(SLIDE_ENTRY.exec(left)![1]);
+      const rn = Number(SLIDE_ENTRY.exec(right)![1]);
+      return ln - rn;
+    });
+
+  const slides: PptxSlide[] = slideKeys.map((key, position) => {
+    const xml = entries.get(key)!.toString('utf8');
+    const texts = [...xml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)].map((match) =>
+      decodeXmlEntities(match[1] ?? ''),
+    );
+    const text = texts.join(' ').trim();
+    const shapes = (xml.match(/<p:sp\b/g) || []).length;
+    return {
+      index: position + 1,
+      title: texts[0] ?? '',
+      text,
+      shapes,
+    };
+  });
+
+  return { slides };
 }
 
 /* ------------------------------------------------------------------- xlsx */

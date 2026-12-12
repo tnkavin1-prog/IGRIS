@@ -1,0 +1,663 @@
+<!doctype html>
+
+<html class="dark" lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Gematron — Session Archive</title>
+    <link href="https://fonts.googleapis.com" rel="preconnect" />
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Outfit:wght@300;400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;1,400;1,600;1,700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'on-surface': '#ebe0da',
+              'surface-bright': '#3e3833',
+              'inverse-on-surface': '#352f2b',
+              'inverse-primary': '#8e4e17',
+              'on-background': '#ebe0da',
+              background: '#17130f',
+              outline: '#a08d81',
+              'surface-variant': '#39342f',
+              'on-primary-fixed': '#301400',
+              'on-primary-fixed-variant': '#713700',
+              'on-primary-container': '#643000',
+              'surface-container-high': '#2e2925',
+              'on-primary': '#4f2500',
+              'outline-variant': '#53443a',
+              'on-secondary-container': '#daad7e',
+              'tertiary-fixed': '#ffdbce',
+              'on-secondary-fixed-variant': '#60401b',
+              'secondary-fixed': '#ffdcbb',
+              'primary-container': '#e8975a',
+              'on-tertiary-container': '#6d2909',
+              'surface-dim': '#17130f',
+              'surface-container-highest': '#39342f',
+              'secondary-fixed-dim': '#ecbe8e',
+              'error-container': '#93000a',
+              'surface-container': '#241f1b',
+              'primary-fixed': '#ffdcc5',
+              primary: '#ffb783',
+              secondary: '#ecbe8e',
+              'on-tertiary': '#5a1c00',
+              'primary-fixed-dim': '#ffb783',
+              'on-secondary': '#462a06',
+              'on-error': '#690005',
+              'on-surface-variant': '#d8c2b5',
+              surface: '#17130f',
+              error: '#ffb4ab',
+              'secondary-container': '#60401b',
+              'on-error-container': '#ffdad6',
+              'inverse-surface': '#ebe0da',
+              'on-secondary-fixed': '#2c1700',
+              'on-tertiary-fixed-variant': '#783111',
+              'tertiary-fixed-dim': '#ffb599',
+              'surface-container-lowest': '#120d0a',
+              'surface-tint': '#ffb783',
+              tertiary: '#ffb599',
+              'surface-container-low': '#201b17',
+              'tertiary-container': '#f39069',
+              'on-tertiary-fixed': '#370e00',
+            },
+            borderRadius: {
+              DEFAULT: '0.25rem',
+              lg: '0.5rem',
+              xl: '0.75rem',
+              full: '9999px',
+            },
+            spacing: {},
+            fontFamily: {
+              headline: ['Playfair Display'],
+              display: ['Playfair Display'],
+              body: ['Outfit'],
+              label: ['JetBrains Mono'],
+            },
+            fontSize: {},
+          },
+        },
+      };
+    </script>
+    <style>
+      .material-symbols-outlined {
+        font-variation-settings:
+          'FILL' 0,
+          'wght' 350,
+          'GRAD' 0,
+          'opsz' 20;
+      }
+
+      /* Deep Obsidian Backdrop */
+      .obsidian-backdrop {
+        background-color: #0d0906;
+        background-image:
+          radial-gradient(circle at 50% 35%, rgba(232, 151, 90, 0.08) 0%, transparent 55%),
+          radial-gradient(circle at 20% 80%, rgba(255, 207, 158, 0.04) 0%, transparent 45%);
+      }
+
+      /* 3D Copper-Pearl Orb */
+      .copper-orb {
+        background: radial-gradient(
+          circle at 32% 28%,
+          #ffcf9e 0%,
+          #e8975a 38%,
+          #8e4e17 75%,
+          #301400 100%
+        );
+        box-shadow:
+          0 0 12px rgba(232, 151, 90, 0.45),
+          inset -2px -2px 4px rgba(13, 9, 6, 0.6),
+          inset 1.5px 1.5px 3px rgba(255, 207, 158, 0.85);
+      }
+
+      /* Frosted Espresso Glass HUD Shell */
+      .hud-shell {
+        background: linear-gradient(165deg, rgba(36, 26, 18, 0.86) 0%, rgba(18, 13, 10, 0.94) 100%);
+        backdrop-filter: blur(36px) saturate(145%);
+        -webkit-backdrop-filter: blur(36px) saturate(145%);
+        box-shadow:
+          0 28px 64px -12px rgba(0, 0, 0, 0.85),
+          0 0 0 1px rgba(232, 151, 90, 0.22),
+          inset 0 1px 0 0 rgba(255, 207, 158, 0.35);
+      }
+
+      /* Specular 1px Top Edge Glass Card */
+      .glass-card {
+        position: relative;
+        background: linear-gradient(180deg, rgba(36, 26, 18, 0.72) 0%, rgba(28, 19, 13, 0.62) 100%);
+        backdrop-filter: blur(28px) saturate(140%);
+        -webkit-backdrop-filter: blur(28px) saturate(140%);
+        border: 1px solid rgba(232, 151, 90, 0.14);
+        transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .glass-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 8px;
+        right: 8px;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(255, 207, 158, 0.36) 50%,
+          transparent 100%
+        );
+        pointer-events: none;
+      }
+      .glass-card:hover {
+        background: linear-gradient(180deg, rgba(46, 35, 25, 0.85) 0%, rgba(32, 23, 16, 0.78) 100%);
+        border-color: rgba(232, 151, 90, 0.45);
+        box-shadow:
+          0 8px 24px -6px rgba(0, 0, 0, 0.55),
+          0 0 16px -4px rgba(232, 151, 90, 0.18);
+        transform: translateY(-1px);
+      }
+
+      /* Recessed Glass Well */
+      .glass-well {
+        background: rgba(13, 9, 6, 0.55);
+        border: 1px solid rgba(232, 151, 90, 0.16);
+        box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+      }
+
+      /* Active Copper Rail Pill */
+      .rail-active-copper {
+        background: linear-gradient(
+          135deg,
+          rgba(232, 151, 90, 0.24) 0%,
+          rgba(232, 151, 90, 0.08) 100%
+        );
+        border: 1px solid rgba(232, 151, 90, 0.42);
+        box-shadow:
+          0 0 14px rgba(232, 151, 90, 0.2),
+          inset 0 1px 0 rgba(255, 207, 158, 0.3);
+      }
+
+      /* Custom Thin Scrollbar */
+      .archive-scroll::-webkit-scrollbar {
+        width: 4px;
+      }
+      .archive-scroll::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .archive-scroll::-webkit-scrollbar-thumb {
+        background: rgba(156, 132, 104, 0.25);
+        border-radius: 9999px;
+      }
+      .archive-scroll::-webkit-scrollbar-thumb:hover {
+        background: rgba(232, 151, 90, 0.45);
+      }
+    </style>
+  </head>
+  <body
+    class="obsidian-backdrop min-h-screen w-full flex items-center justify-center p-4 font-body text-on-surface antialiased selection:bg-primary-container/30 selection:text-primary-fixed"
+  >
+    <!-- Floating Obsidian Glass HUD (440px x 680px) -->
+    <main class="hud-shell w-[440px] h-[680px] rounded-xl flex flex-col overflow-hidden relative">
+      <!-- TopNavBar (Shared Component) -->
+      <header
+        class="bg-surface-container-low/80 dark:bg-surface-container-low/80 backdrop-blur-2xl docked full-width top rounded-t-xl border-b border-outline-variant/30 dark:border-outline-variant/30 shadow-lg flex justify-between items-center w-full px-4 py-3 shrink-0 z-20"
+      >
+        <!-- Left: 3D Copper-Pearl Orb + Brand + IDLE Badge -->
+        <div class="flex items-center gap-2.5">
+          <div
+            class="copper-orb w-5 h-5 rounded-full shrink-0"
+            title="Gematron 3D copper-pearl orb"
+          ></div>
+          <span
+            class="font-headline italic text-xl text-on-surface dark:text-on-surface tracking-tight leading-none"
+            >Gematron</span
+          >
+          <span
+            class="font-label text-[9px] tracking-widest uppercase px-1.5 py-0.5 rounded bg-surface-container-highest/80 text-on-surface-variant border border-outline-variant/40"
+            >IDLE</span
+          >
+        </div>
+        <!-- Center/Right: Model Pill + 6 Window Controls -->
+        <div class="flex items-center gap-2">
+          <div class="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-full glass-well">
+            <span class="font-label text-[9px] text-primary tracking-tight">gemini-3.8-live</span>
+            <span
+              class="font-label text-[8px] px-1 py-px rounded bg-primary-container/20 text-primary border border-primary-container/30"
+              >AGENT</span
+            >
+          </div>
+          <div class="flex items-center gap-0.5">
+            <button
+              aria-label="mic"
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[16px] leading-none" data-icon="mic"
+                >mic</span
+              >
+            </button>
+            <button
+              aria-label="graphic_eq"
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span
+                class="material-symbols-outlined text-[16px] leading-none"
+                data-icon="graphic_eq"
+                >graphic_eq</span
+              >
+            </button>
+            <button
+              aria-label="tune"
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[16px] leading-none" data-icon="tune"
+                >tune</span
+              >
+            </button>
+            <button
+              aria-label="push_pin"
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[16px] leading-none" data-icon="push_pin"
+                >push_pin</span
+              >
+            </button>
+            <button
+              aria-label="minimize"
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[16px] leading-none" data-icon="minimize"
+                >minimize</span
+              >
+            </button>
+            <button
+              aria-label="close"
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[16px] leading-none" data-icon="close"
+                >close</span
+              >
+            </button>
+          </div>
+        </div>
+      </header>
+      <!-- Main Body: Left Rail + Content Canvas -->
+      <div class="flex flex-1 min-h-0 overflow-hidden">
+        <!-- SideNavBar (Shared Component) -->
+        <aside
+          class="bg-surface-container-lowest/70 dark:bg-surface-container-lowest/70 backdrop-blur-2xl docked left-0 w-14 rounded-bl-xl border-r border-outline-variant/30 dark:border-outline-variant/30 shadow-md flex flex-col items-center justify-between py-4 h-full shrink-0 z-10"
+        >
+          <!-- Primary Navigation Tabs -->
+          <nav
+            aria-label="Primary Navigation"
+            class="flex flex-col items-center gap-2.5 w-full px-1.5"
+          >
+            <button
+              class="w-10 h-10 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Chat"
+              type="button"
+            >
+              <span
+                class="material-symbols-outlined text-[18px] leading-none"
+                data-icon="chat_bubble"
+                >chat_bubble</span
+              >
+              <span class="text-[9px] leading-none">Chat</span>
+            </button>
+            <button
+              class="w-10 h-10 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Voice"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px] leading-none" data-icon="mic"
+                >mic</span
+              >
+              <span class="text-[9px] leading-none">Voice</span>
+            </button>
+            <button
+              class="w-10 h-10 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Code"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px] leading-none" data-icon="terminal"
+                >terminal</span
+              >
+              <span class="text-[9px] leading-none">Code</span>
+            </button>
+            <button
+              class="w-10 h-10 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Files"
+              type="button"
+            >
+              <span
+                class="material-symbols-outlined text-[18px] leading-none"
+                data-icon="folder_open"
+                >folder_open</span
+              >
+              <span class="text-[9px] leading-none">Files</span>
+            </button>
+            <!-- Active Tab: History -->
+            <button
+              aria-current="page"
+              class="w-10 h-10 rounded-lg flex flex-col items-center justify-center gap-0.5 rail-active-copper text-primary dark:text-primary font-bold active:scale-95 transition-all duration-200"
+              title="History"
+              type="button"
+            >
+              <span
+                class="material-symbols-outlined text-[18px] leading-none"
+                data-icon="history"
+                style="font-variation-settings: 'FILL' 1"
+                >history</span
+              >
+              <span class="text-[9px] leading-none">History</span>
+            </button>
+          </nav>
+          <!-- Footer Tab: Settings -->
+          <div class="flex flex-col items-center w-full px-1.5">
+            <button
+              class="w-10 h-10 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              title="Settings"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px] leading-none" data-icon="settings"
+                >settings</span
+              >
+              <span class="text-[9px] leading-none">Settings</span>
+            </button>
+          </div>
+        </aside>
+        <!-- Right Content Area -->
+        <section class="flex-1 flex flex-col min-w-0 min-h-0">
+          <!-- Sub-bar -->
+          <div
+            class="flex items-center justify-between px-3.5 py-2 border-b border-outline-variant/20 bg-surface-container-lowest/40 shrink-0"
+          >
+            <div class="flex items-center gap-2 text-[10px] text-on-surface-variant/80">
+              <span class="flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-primary-container/80"></span>
+                Vision on demand
+              </span>
+              <span class="text-outline-variant">·</span>
+              <span>Ask first</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="font-label text-[9px] text-outline tracking-tight"
+                >CPU 12% · RAM 44%</span
+              >
+              <span
+                class="font-label text-[9px] px-1.5 py-0.5 rounded bg-primary-container/15 text-primary border border-primary-container/30 tracking-wider"
+                >ARCHIVE</span
+              >
+            </div>
+          </div>
+          <!-- Session Archive Glass Panel -->
+          <div class="flex-1 flex flex-col min-h-0 px-3.5 pt-3 pb-2.5 gap-2.5">
+            <!-- Archive Header + Search + Export -->
+            <div class="flex flex-col gap-2 shrink-0">
+              <div class="flex items-center justify-between gap-2">
+                <h1 class="font-label text-[10px] tracking-[0.12em] text-secondary uppercase">
+                  SESSION ARCHIVE · RESUMABLE CONTEXTS
+                </h1>
+                <button
+                  class="font-label text-[9px] px-2 py-1 rounded-md glass-card text-on-surface-variant hover:text-primary active:scale-95 transition-all flex items-center gap-1 shrink-0"
+                  id="exportBtn"
+                  type="button"
+                >
+                  <span
+                    class="material-symbols-outlined text-[12px] leading-none"
+                    data-icon="download"
+                    >download</span
+                  >
+                  <span>Export All (.json)</span>
+                </button>
+              </div>
+              <!-- Search Glass Pill -->
+              <div class="relative flex items-center">
+                <span
+                  class="material-symbols-outlined text-[15px] text-outline absolute left-2.5 pointer-events-none"
+                  data-icon="search"
+                  >search</span
+                >
+                <input
+                  class="w-full glass-well rounded-full pl-8 pr-3 py-1.5 text-xs text-on-surface placeholder:text-outline/70 focus:outline-none focus:border-primary-container/50 focus:ring-1 focus:ring-primary-container/30 transition-all"
+                  id="sessionSearch"
+                  placeholder="Search archived sessions…"
+                  type="text"
+                />
+              </div>
+            </div>
+            <!-- Stacked List of 5 Frosted Glass Session Cards -->
+            <div
+              class="flex-1 overflow-y-auto archive-scroll flex flex-col gap-2 pr-0.5"
+              id="sessionList"
+            >
+              <!-- Card 1 -->
+              <button
+                class="session-card glass-card rounded-xl p-2.5 text-left w-full group cursor-pointer"
+                data-title="IGRIS Desktop HUD Architecture Review"
+                type="button"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <h2
+                    class="text-[12.5px] font-medium text-on-surface group-hover:text-primary transition-colors leading-snug line-clamp-1"
+                  >
+                    IGRIS Desktop HUD Architecture Review
+                  </h2>
+                  <span
+                    class="font-label text-[9px] text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0 flex items-center gap-0.5"
+                  >
+                    Click to restore
+                    <span
+                      class="material-symbols-outlined text-[11px] leading-none"
+                      data-icon="arrow_forward"
+                      >arrow_forward</span
+                    >
+                  </span>
+                </div>
+                <div class="flex items-center justify-between mt-1.5 gap-2">
+                  <span class="text-[10.5px] text-outline">Today, 09:14 AM · 18 messages</span>
+                  <span
+                    class="font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/70 text-secondary border border-outline-variant/30 truncate max-w-[175px]"
+                    >gemini-3.8-live-extended-thinking</span
+                  >
+                </div>
+              </button>
+              <!-- Card 2 -->
+              <button
+                class="session-card glass-card rounded-xl p-2.5 text-left w-full group cursor-pointer"
+                data-title="Live Vision Screen Digest &amp; Bug Triage"
+                type="button"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <h2
+                    class="text-[12.5px] font-medium text-on-surface group-hover:text-primary transition-colors leading-snug line-clamp-1"
+                  >
+                    Live Vision Screen Digest &amp; Bug Triage
+                  </h2>
+                  <span
+                    class="font-label text-[9px] text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0 flex items-center gap-0.5"
+                  >
+                    Click to restore
+                    <span
+                      class="material-symbols-outlined text-[11px] leading-none"
+                      data-icon="arrow_forward"
+                      >arrow_forward</span
+                    >
+                  </span>
+                </div>
+                <div class="flex items-center justify-between mt-1.5 gap-2">
+                  <span class="text-[10.5px] text-outline">Yesterday, 11:42 PM · 12 messages</span>
+                  <span
+                    class="font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/70 text-secondary border border-outline-variant/30"
+                    >gemini-3.8-live</span
+                  >
+                </div>
+              </button>
+              <!-- Card 3 -->
+              <button
+                class="session-card glass-card rounded-xl p-2.5 text-left w-full group cursor-pointer"
+                data-title="Phoenix SVG Vector Generation Studio"
+                type="button"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <h2
+                    class="text-[12.5px] font-medium text-on-surface group-hover:text-primary transition-colors leading-snug line-clamp-1"
+                  >
+                    Phoenix SVG Vector Generation Studio
+                  </h2>
+                  <span
+                    class="font-label text-[9px] text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0 flex items-center gap-0.5"
+                  >
+                    Click to restore
+                    <span
+                      class="material-symbols-outlined text-[11px] leading-none"
+                      data-icon="arrow_forward"
+                      >arrow_forward</span
+                    >
+                  </span>
+                </div>
+                <div class="flex items-center justify-between mt-1.5 gap-2">
+                  <span class="text-[10.5px] text-outline">Dec 07 · 9 messages</span>
+                  <span
+                    class="font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/70 text-secondary border border-outline-variant/30"
+                    >gemini-3.8-live</span
+                  >
+                </div>
+              </button>
+              <!-- Card 4 -->
+              <button
+                class="session-card glass-card rounded-xl p-2.5 text-left w-full group cursor-pointer"
+                data-title="Daily Engineering Brief &amp; Priorities"
+                type="button"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <h2
+                    class="text-[12.5px] font-medium text-on-surface group-hover:text-primary transition-colors leading-snug line-clamp-1"
+                  >
+                    Daily Engineering Brief &amp; Priorities
+                  </h2>
+                  <span
+                    class="font-label text-[9px] text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0 flex items-center gap-0.5"
+                  >
+                    Click to restore
+                    <span
+                      class="material-symbols-outlined text-[11px] leading-none"
+                      data-icon="arrow_forward"
+                      >arrow_forward</span
+                    >
+                  </span>
+                </div>
+                <div class="flex items-center justify-between mt-1.5 gap-2">
+                  <span class="text-[10.5px] text-outline">Dec 06 · 14 messages</span>
+                  <span
+                    class="font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/70 text-secondary border border-outline-variant/30"
+                    >gemini-3.8-live</span
+                  >
+                </div>
+              </button>
+              <!-- Card 5 -->
+              <button
+                class="session-card glass-card rounded-xl p-2.5 text-left w-full group cursor-pointer"
+                data-title="Voice Hybrid VAD Calibration Run"
+                type="button"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <h2
+                    class="text-[12.5px] font-medium text-on-surface group-hover:text-primary transition-colors leading-snug line-clamp-1"
+                  >
+                    Voice Hybrid VAD Calibration Run
+                  </h2>
+                  <span
+                    class="font-label text-[9px] text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0 flex items-center gap-0.5"
+                  >
+                    Click to restore
+                    <span
+                      class="material-symbols-outlined text-[11px] leading-none"
+                      data-icon="arrow_forward"
+                      >arrow_forward</span
+                    >
+                  </span>
+                </div>
+                <div class="flex items-center justify-between mt-1.5 gap-2">
+                  <span class="text-[10.5px] text-outline">Dec 05 · 7 messages</span>
+                  <span
+                    class="font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/70 text-secondary border border-outline-variant/30"
+                    >gemini-3.5-transcribe-live</span
+                  >
+                </div>
+              </button>
+            </div>
+            <!-- Footer Notice -->
+            <footer class="pt-1 border-t border-outline-variant/20 shrink-0 text-center">
+              <p class="font-label text-[9px] tracking-[0.08em] text-outline/75">
+                CLEAN DISPLAY SAVES THE ACTIVE SESSION HERE AUTOMATICALLY
+              </p>
+            </footer>
+          </div>
+        </section>
+      </div>
+      <!-- Subtle Restore Toast -->
+      <div
+        class="pointer-events-none opacity-0 translate-y-2 transition-all duration-200 absolute bottom-4 right-4 px-3 py-1.5 rounded-lg glass-card border-primary-container/40 font-label text-[10px] text-primary shadow-xl z-30"
+        id="hudToast"
+      >
+        Context restored
+      </div>
+    </main>
+    <script>
+      (function () {
+        const searchInput = document.getElementById('sessionSearch');
+        const cards = document.querySelectorAll('.session-card');
+        const toast = document.getElementById('hudToast');
+        const exportBtn = document.getElementById('exportBtn');
+        let toastTimer;
+
+        function showToast(message) {
+          toast.textContent = message;
+          toast.classList.remove('opacity-0', 'translate-y-2');
+          toast.classList.add('opacity-100', 'translate-y-0');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toast.classList.remove('opacity-100', 'translate-y-0');
+            toast.classList.add('opacity-0', 'translate-y-2');
+          }, 2000);
+        }
+
+        searchInput.addEventListener('input', (e) => {
+          const query = e.target.value.trim().toLowerCase();
+          cards.forEach((card) => {
+            const text = card.textContent.toLowerCase();
+            card.style.display = text.includes(query) ? '' : 'none';
+          });
+        });
+
+        cards.forEach((card) => {
+          card.addEventListener('click', () => {
+            const title = card.getAttribute('data-title');
+            showToast(`Restoring: ${title}`);
+          });
+        });
+
+        exportBtn.addEventListener('click', () => {
+          showToast('Exported 5 sessions (.json)');
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-14T05:30:00.932Z",
+  "generatedAt": "2026-12-11T11:02:53.464Z",
   "surfaces": {
     "live panel": [
       {
@@ -60,8 +60,8 @@
       },
       {
         "role": "button",
-        "name": "Bridge online",
-        "description": "Check the loopback token bridge",
+        "name": "Bridge offline",
+        "description": "The local bridge is unreachable. Start it with \"npm run bridge\" and try again.",
         "disabled": false,
         "focused": false
       },
@@ -151,7 +151,7 @@
       },
       {
         "role": "StaticText",
-        "name": "Bridge online",
+        "name": "Bridge offline",
         "description": "",
         "disabled": false,
         "focused": false
@@ -363,7 +363,7 @@
       },
       {
         "role": "InlineTextBox",
-        "name": "Bridge online",
+        "name": "Bridge offline",
         "description": "",
         "disabled": false,
         "focused": false
@@ -855,8 +855,8 @@
       },
       {
         "role": "button",
-        "name": "Bridge online",
-        "description": "Check the loopback token bridge",
+        "name": "Bridge offline",
+        "description": "The local bridge is unreachable. Start it with \"npm run bridge\" and try again.",
         "disabled": false,
         "focused": false
       },
@@ -953,7 +953,7 @@
       },
       {
         "role": "StaticText",
-        "name": "Bridge online",
+        "name": "Bridge offline",
         "description": "",
         "disabled": false,
         "focused": false
@@ -1222,7 +1222,7 @@
       },
       {
         "role": "InlineTextBox",
-        "name": "Bridge online",
+        "name": "Bridge offline",
         "description": "",
         "disabled": false,
         "focused": false
@@ -1790,7 +1790,7 @@
       },
       {
         "role": "StaticText",
-        "name": "Online",
+        "name": "Offline",
         "description": "",
         "disabled": false,
         "focused": false
@@ -1818,21 +1818,7 @@
       },
       {
         "role": "StaticText",
-        "name": "Gemini Browser Live local bridge",
-        "description": "",
-        "disabled": false,
-        "focused": false
-      },
-      {
-        "role": "StaticText",
-        "name": " v",
-        "description": "",
-        "disabled": false,
-        "focused": false
-      },
-      {
-        "role": "StaticText",
-        "name": "1.0.0",
+        "name": "The local bridge is unreachable. Start it with \"npm run bridge\" and try again.",
         "description": "",
         "disabled": false,
         "focused": false
@@ -2080,7 +2066,7 @@
       },
       {
         "role": "InlineTextBox",
-        "name": "Online",
+        "name": "Offline",
         "description": "",
         "disabled": false,
         "focused": false
@@ -2123,21 +2109,7 @@
       },
       {
         "role": "InlineTextBox",
-        "name": "Gemini Browser Live local bridge",
-        "description": "",
-        "disabled": false,
-        "focused": false
-      },
-      {
-        "role": "InlineTextBox",
-        "name": " v",
-        "description": "",
-        "disabled": false,
-        "focused": false
-      },
-      {
-        "role": "InlineTextBox",
-        "name": "1.0.0",
+        "name": "The local bridge is unreachable. Start it with \"npm run bridge\" and try again.",
         "description": "",
         "disabled": false,
         "focused": false

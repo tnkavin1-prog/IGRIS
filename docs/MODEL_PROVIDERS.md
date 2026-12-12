@@ -62,13 +62,19 @@ thrown error lists each attempt in order.
 
 | Variable                      | Default                                            | Meaning                                                        |
 | ----------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
-| `GEMINI_AGENT_MODEL`          | `gemini-2.5-flash`                                 | Primary model for the autonomous vision planner.               |
+| `GEMINI_AGENT_MODEL`          | `gemini-4-hydrogen`                                | Primary model for the autonomous vision planner.               |
 | `GEMINI_AGENT_FALLBACK_MODEL` | _(empty)_                                          | Comma-separated models tried in order after the primary fails. |
 | `GEMINI_AGENT_BASE_URL`       | `https://generativelanguage.googleapis.com/v1beta` | Endpoint override for a compatible gateway or regional host.   |
 
 The API key still comes from the HUD settings (`settings.apiKey`), not from the
 environment, so it stays in the encrypted settings store rather than in a shell
 profile.
+
+An `AgentSession` chooses its planning surface with `mode`. `semantic` sessions
+use `SEMANTIC_AGENT_ACTIONS` and require a verified control receipt; `visual`
+sessions use `AGENT_ACTIONS`, animate pointer travel, and verify each screenshot.
+`autonomous_goal` and `visual_goal` start visual sessions; the exact
+`semantic_*` tools remain instantaneous and available.
 
 ## Adding a provider
 

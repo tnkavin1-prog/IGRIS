@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, statSync, type Dirent } from 'node:fs';
-import { basename, extname, isAbsolute, join } from 'node:path';
+import { basename, delimiter, extname, isAbsolute, join } from 'node:path';
 import type {
   CommandResult,
   DocumentMatch,
@@ -17,6 +17,7 @@ import { SCRIPTS_DIR } from './runtime-paths.js';
 import { assessCommand, redactCommand } from './command-policy.js';
 import type { ApplicationAdapterRegistry } from './application-adapters.js';
 import { logger } from './errors.js';
+import { spawnGuiDetached } from './gui-launch.js';
 
 export interface AppManagerOptions {
   mockMode?: boolean;
@@ -172,6 +173,34 @@ export function findExecutableForApp(
   return null;
 }
 
+/**
+ * Whether a launch target is reachable without the shell's Start-Menu fallback.
+ *
+ * Absolute paths must exist. Bare names are searched on PATH using PATHEXT,
+ * matching what `CreateProcess` would do (it does not consult "App Paths").
+ */
+export function isExecutableAvailable(executable: string): boolean {
+  if (isAbsolute(executable) || executable.includes('\\') || executable.includes('/')) {
+    return existsSync(executable);
+  }
+  const extensions = (process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean);
+  const hasExtension = extname(executable) !== '';
+  for (const directory of (process.env.PATH ?? '').split(delimiter)) {
+    if (!directory) continue;
+    const candidate = join(directory, executable);
+    if (hasExtension) {
+      if (existsSync(candidate)) return true;
+      continue;
+    }
+    for (const extension of extensions) {
+      if (existsSync(candidate + extension) || existsSync(candidate + extension.toLowerCase())) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export class AppManagerService {
   private mockMode: boolean;
   private scriptsDir: string;
@@ -320,7 +349,7 @@ export class AppManagerService {
         ok: res.success,
         appName,
         windowTitle: res.windowTitle ?? (res.success ? 'Google Chrome' : undefined),
-        verified: res.success,
+        verified: res.verified === true,
         error: res.error,
       };
     }
@@ -354,63 +383,76 @@ export class AppManagerService {
       return { ok: true, appName, pid: mockPid, verified: true };
     }
 
-    // Real launch: no shell for .exe (shell swallows "not found" errors).
+    // GUI executables are started through the shell with an explicit normal
+    // window style. A direct spawn inherits the HUD's hidden STARTUPINFO and
+    // creates an application whose main window is never shown (the Chrome
+    // "opens then disappears" failure).
     const useShell = /\.(cmd|bat)$/i.test(executable);
     let spawnError: string | null = null;
-    let spawnErrorCode: string | null = null;
     let exitCode: number | null = null;
-    let child: ChildProcess | null = null;
-    let started: boolean;
+    let childPid: number | undefined;
 
-    try {
-      child = spawn(executable, finalArgs, {
-        detached: true,
-        stdio: 'ignore',
-        shell: useShell,
-        windowsHide: false,
-      });
-      started = await new Promise<boolean>((resolve) => {
-        const grace = setTimeout(() => resolve(true), 2000);
-        child?.on('error', (err: NodeJS.ErrnoException) => {
-          clearTimeout(grace);
-          spawnError = err.message;
-          spawnErrorCode = err.code ?? null;
-          resolve(false);
-        });
-        child?.on('exit', (code) => {
-          exitCode = code;
-        });
-        child?.unref();
-      });
-    } catch (err) {
-      spawnError = (err as Error).message;
-      started = false;
-    }
-
-    // Fallback: find ANY installed app via the Start Menu index (UWP + Win32).
-    if (!started && spawnErrorCode === 'ENOENT' && !isAbsolute(executable)) {
-      const startApp = await this.resolveStartApp(raw);
-      if (startApp) {
-        spawnError = null;
-        spawnErrorCode = null;
-        exitCode = null;
+    if (!useShell) {
+      if (!isExecutableAvailable(executable)) {
+        // Fallback: find ANY installed app via the Start Menu index (UWP + Win32).
+        const launchedFromStartMenu = !isAbsolute(executable)
+          ? await this.launchStartMenuApp(raw)
+          : false;
+        if (!launchedFromStartMenu) {
+          return {
+            ok: false,
+            appName,
+            error: `Could not start "${appName}": "${executable}" was not found: it is not on PATH and not installed where it was expected.`,
+          };
+        }
+      } else {
         try {
-          const shellChild = spawn('explorer.exe', [`shell:AppsFolder\\${startApp.appId}`], {
-            detached: true,
-            stdio: 'ignore',
-          });
-          shellChild.unref();
+          spawnGuiDetached(executable, finalArgs);
         } catch (err) {
-          spawnError = (err as Error).message;
+          return {
+            ok: false,
+            appName,
+            error: `Could not start "${appName}": ${(err as Error).message}`,
+          };
         }
       }
-    }
-    if (spawnError) {
-      const detail =
-        spawnErrorCode === 'ENOENT'
-          ? `"${executable}" was not found: it is not on PATH and not installed where it was expected.`
-          : spawnError;
-      return { ok: false, appName, error: `Could not start "${appName}": ${detail}` };
+    } else {
+      // Console launchers (.cmd/.bat) are not GUI windows; cmd owns them.
+      let started: boolean;
+      try {
+        const child = spawn(executable, finalArgs, {
+          detached: true,
+          stdio: 'ignore',
+          shell: true,
+          windowsHide: false,
+        });
+        childPid = child.pid;
+        started = await new Promise<boolean>((resolve) => {
+          const grace = setTimeout(() => resolve(true), 2000);
+          child.on('error', (err: NodeJS.ErrnoException) => {
+            clearTimeout(grace);
+            spawnError = err.message;
+            if (err.code === 'ENOENT' && !isAbsolute(executable)) {
+              void this.launchStartMenuApp(raw);
+            }
+            resolve(false);
+          });
+          child.on('exit', (code) => {
+            exitCode = code;
+          });
+          child.unref();
+        });
+      } catch (err) {
+        spawnError = (err as Error).message;
+        started = false;
+      }
+      if (!started && spawnError) {
+        return {
+          ok: false,
+          appName,
+          error: `Could not start "${appName}": ${spawnError}`,
+        };
+      }
     }
 
     // VERIFY a real window appears (up to 10 s), then focus it. No fake success.
@@ -426,13 +468,16 @@ export class AppManagerService {
         };
       }
       const windows = await this.listRunningWindows().catch(() => [] as WindowItem[]);
-      const found = this.resolveAppWindow(raw, windows) ?? this.resolveAppWindow(exeBase, windows);
+      const adapter = this.adapterRegistry?.resolve(raw);
+      const found = adapter
+        ? adapter.findWindow(windows)
+        : (this.resolveAppWindow(raw, windows) ?? this.resolveAppWindow(exeBase, windows));
       if (found) {
         const focused = await this.focusWindow(found.hwnd).catch(() => false);
         return {
           ok: true,
           appName,
-          pid: child?.pid,
+          pid: childPid,
           windowTitle: found.title,
           verified: focused,
         };
@@ -443,6 +488,22 @@ export class AppManagerService {
       appName,
       error: `Started "${executable}" but no matching window appeared within 10 seconds.`,
     };
+  }
+
+  /** Resolve and start an installed Start-Menu app (UWP or Win32). */
+  private async launchStartMenuApp(raw: string): Promise<boolean> {
+    const startApp = await this.resolveStartApp(raw);
+    if (!startApp) return false;
+    try {
+      const child = spawn('explorer.exe', [`shell:AppsFolder\\${startApp.appId}`], {
+        detached: true,
+        stdio: 'ignore',
+      });
+      child.unref();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -556,13 +617,40 @@ export class AppManagerService {
       return false;
     }
 
+    // Bind to an observed process/window, dispatch once, and verify independently.
+    const before = await this.listRunningWindows();
+    const target = /^\d+$/.test(q)
+      ? before.find((w) => String(w.hwnd) === q)
+      : ['active', 'current', 'foreground'].includes(q.toLowerCase())
+        ? before.find((w) => w.isForeground)
+        : (this.adapterRegistry?.resolve(q)?.findWindow(before) ??
+          before.find(
+            (w) =>
+              w.title.toLowerCase() === q.toLowerCase() ||
+              w.processName.toLowerCase() === q.toLowerCase(),
+          ));
+    if (!target) return false;
     try {
-      const res = await this.runCli('focus', [q]);
-      return res.toLowerCase().includes('true');
+      await this.runCli('focus', [String(target.hwnd)]);
     } catch {
-      const escaped = q.replace(/'/g, "''");
-      return this.invokeWin32(`[Gemetron.Win32Input]::FocusWindow('${escaped}')`);
+      /* ambiguous mutation: observe, do not replay */
     }
+    for (let i = 0; i < 3; i++) {
+      const fresh = await this.listRunningWindows();
+      if (
+        fresh.some(
+          (w) =>
+            w.hwnd === target.hwnd &&
+            w.pid === target.pid &&
+            w.isForeground === true &&
+            w.isVisible &&
+            !w.isIconic,
+        )
+      )
+        return true;
+      if (i < 2) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return false;
   }
 
   /**
@@ -1122,6 +1210,8 @@ export class AppManagerService {
               !w.title.toLowerCase().includes('hud') &&
               !w.title.toLowerCase().includes('gemini floating') &&
               !w.title.toLowerCase().includes('gemetron') &&
+              !w.title.toLowerCase().includes('gematron') &&
+              !/^igris(?:\s|$)/i.test(w.title) &&
               !w.title.toLowerCase().includes('jarvis'),
           );
           targetCandidates = filtered

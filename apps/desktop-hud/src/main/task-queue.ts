@@ -8,7 +8,12 @@
  * - Cancellation tokens propagated from workflow cancellation to underlying operations
  */
 export class BoundedTaskQueue {
-  private queue: Array<{ id: string; fn: () => Promise<void>; resolve: () => void; reject: (err: Error) => void }> = [];
+  private queue: Array<{
+    id: string;
+    fn: () => Promise<void>;
+    resolve: () => void;
+    reject: (err: Error) => void;
+  }> = [];
   private active = 0;
   private readonly concurrency: number;
   private readonly capacity: number;

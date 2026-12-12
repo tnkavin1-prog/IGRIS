@@ -10,8 +10,7 @@ export const HUD_IPC = {
 } as const;
 
 export type GestureRequest =
-  | { kind: 'move'; snap?: boolean }
-  | { kind: 'resize'; edge: ResizeEdge };
+  { kind: 'move'; snap?: boolean } | { kind: 'resize'; edge: ResizeEdge };
 
 export interface ModeChangedPayload {
   from: HudDisplayMode;

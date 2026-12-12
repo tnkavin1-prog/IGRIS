@@ -127,7 +127,7 @@ export class UniversalComputerOperator {
       targetSkill = 'office';
       targetAction = /\bread\b/i.test(normalized) ? 'readWordDoc' : 'createWordDoc';
       if (!params.filePath) params.filePath = join(TEMP_DIR, 'document.docx');
-      if (!params.title) params.title = 'Gematron Generated Document';
+      if (!params.title) params.title = 'IGRIS Generated Document';
       if (!params.content) params.content = goal;
     } else if (
       normalized.includes('excel') ||
@@ -149,7 +149,7 @@ export class UniversalComputerOperator {
       targetSkill = 'office';
       targetAction = 'createPowerPoint';
       if (!params.filePath) params.filePath = join(TEMP_DIR, 'presentation.pptx');
-      if (!params.slides) params.slides = [{ title: 'Gematron Autonomous Slide', bullets: [goal] }];
+      if (!params.slides) params.slides = [{ title: 'IGRIS Autonomous Slide', bullets: [goal] }];
     } else if (
       normalized.includes('blender') ||
       normalized.includes('3d') ||

@@ -44,7 +44,9 @@ describe('AppManagerService', () => {
     appManager.setMemoryStore(memoryStore as never);
 
     const gateway = {
-      focusOrLaunch: vi.fn().mockResolvedValue({ success: true, windowTitle: 'Google Chrome' }),
+      focusOrLaunch: vi
+        .fn()
+        .mockResolvedValue({ success: true, verified: true, windowTitle: 'Google Chrome' }),
       openTab: vi.fn().mockResolvedValue({ success: true, windowTitle: 'Google Chrome' }),
     };
     appManager.setBrowserGateway(gateway as never);
@@ -72,7 +74,9 @@ describe('AppManagerService', () => {
     appManager.setMemoryStore(memoryStore as never);
 
     const gateway = {
-      focusOrLaunch: vi.fn().mockResolvedValue({ success: true, windowTitle: 'Google Chrome' }),
+      focusOrLaunch: vi
+        .fn()
+        .mockResolvedValue({ success: true, verified: true, windowTitle: 'Google Chrome' }),
       openTab: vi.fn(),
     };
     appManager.setBrowserGateway(gateway as never);

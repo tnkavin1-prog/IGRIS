@@ -34,12 +34,6 @@ export const APPROVED_FREE_MODELS = {
     name: 'GLM-5.3-Flash Free',
     role: 'Frontend UI/UX, Component Architecture, React, SVG, Animations',
   },
-  nemotron: {
-    id: 'nemotron-3.5-lightning-free',
-    providerID: 'opencode',
-    name: 'Nemotron 3.5 Lightning Free',
-    role: 'Fast Backend Logic, Systems Engineering, Test Generation',
-  },
   mimo: {
     id: 'mimo-v2.6-flash-free',
     providerID: 'opencode',
@@ -118,7 +112,7 @@ export async function getVerifiedModels() {
  */
 export async function executeTask(options) {
   const {
-    modelKey = 'nemotron',
+    modelKey = '',
     title = 'Gematron Task',
     prompt,
     agent = 'build',

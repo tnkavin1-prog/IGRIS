@@ -1,0 +1,651 @@
+<!doctype html>
+
+<html class="dark" lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Gematron — Task Protocol HUD</title>
+    <link href="https://fonts.googleapis.com" rel="preconnect" />
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Outfit:wght@300;400;500;600&amp;family=Playfair+Display:ital,wght@0,600;1,500;1,600&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'surface-tint': '#ffb783',
+              'surface-container-lowest': '#120d0a',
+              'on-error': '#690005',
+              'on-secondary-container': '#daad7e',
+              'surface-container-high': '#2e2925',
+              'tertiary-fixed': '#ffdbce',
+              'inverse-primary': '#8e4e17',
+              'on-tertiary-fixed-variant': '#783111',
+              'on-secondary-fixed': '#2c1700',
+              'on-tertiary-fixed': '#370e00',
+              'tertiary-fixed-dim': '#ffb599',
+              secondary: '#ecbe8e',
+              error: '#ffb4ab',
+              'error-container': '#93000a',
+              'inverse-surface': '#ebe0da',
+              'surface-variant': '#39342f',
+              'on-tertiary': '#5a1c00',
+              'on-primary-fixed': '#301400',
+              'tertiary-container': '#f39069',
+              'secondary-container': '#60401b',
+              'on-primary-fixed-variant': '#713700',
+              'on-secondary': '#462a06',
+              'on-primary-container': '#643000',
+              'on-primary': '#4f2500',
+              'primary-fixed-dim': '#ffb783',
+              'primary-container': '#e8975a',
+              'on-surface-variant': '#d8c2b5',
+              'surface-container': '#241f1b',
+              'on-surface': '#ebe0da',
+              background: '#17130f',
+              surface: '#17130f',
+              'secondary-fixed-dim': '#ecbe8e',
+              'primary-fixed': '#ffdcc5',
+              'on-background': '#ebe0da',
+              'outline-variant': '#53443a',
+              'surface-container-low': '#201b17',
+              'surface-bright': '#3e3833',
+              'on-tertiary-container': '#6d2909',
+              'surface-container-highest': '#39342f',
+              'on-error-container': '#ffdad6',
+              'inverse-on-surface': '#352f2b',
+              'secondary-fixed': '#ffdcbb',
+              primary: '#ffb783',
+              'on-secondary-fixed-variant': '#60401b',
+              'surface-dim': '#17130f',
+              outline: '#a08d81',
+              tertiary: '#ffb599',
+            },
+            borderRadius: {
+              DEFAULT: '0.25rem',
+              lg: '0.5rem',
+              xl: '0.75rem',
+              full: '9999px',
+            },
+            spacing: {},
+            fontFamily: {
+              headline: ['Playfair Display'],
+              display: ['Playfair Display'],
+              body: ['Outfit'],
+              label: ['JetBrains Mono'],
+            },
+            fontSize: {},
+          },
+        },
+      };
+    </script>
+    <style>
+      .material-symbols-outlined {
+        font-variation-settings:
+          'FILL' 0,
+          'wght' 300,
+          'GRAD' 0,
+          'opsz' 20;
+        user-select: none;
+      }
+      .copper-orb {
+        background: radial-gradient(
+          circle at 32% 28%,
+          #ffcf9e 0%,
+          #e8975a 42%,
+          #713700 82%,
+          #2c1700 100%
+        );
+        box-shadow:
+          0 0 12px rgba(232, 151, 90, 0.45),
+          inset 0 1px 2px rgba(255, 207, 158, 0.8);
+      }
+      .copper-orb-mini {
+        background: radial-gradient(circle at 30% 30%, #ffcf9e 0%, #e8975a 50%, #713700 100%);
+        box-shadow: 0 0 8px rgba(232, 151, 90, 0.55);
+      }
+      .glass-specular-top {
+        position: relative;
+      }
+      .glass-specular-top::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(255, 207, 158, 0.38) 50%,
+          transparent 100%
+        );
+        pointer-events: none;
+        z-index: 20;
+      }
+      .custom-scrollbar::-webkit-scrollbar {
+        width: 3px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: rgba(232, 151, 90, 0.25);
+        border-radius: 9999px;
+      }
+    </style>
+  </head>
+  <body
+    class="min-h-screen w-full bg-surface-container-lowest text-on-surface font-body flex items-center justify-center p-4 relative overflow-hidden antialiased"
+  >
+    <!-- Ambient Obsidian & Copper Caustic Backdrop -->
+    <div class="pointer-events-none fixed inset-0 overflow-hidden">
+      <div
+        class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[540px] h-[540px] rounded-full bg-primary-container/10 blur-[120px]"
+      ></div>
+      <div
+        class="absolute top-1/3 left-1/2 -translate-x-1/3 w-[280px] h-[280px] rounded-full bg-primary/10 blur-[90px]"
+      ></div>
+    </div>
+    <!-- Floating 440x680 Obsidian Glass HUD -->
+    <main
+      class="w-[440px] h-[680px] rounded-xl bg-surface/90 backdrop-blur-2xl shadow-2xl flex flex-col overflow-hidden relative glass-specular-top ring-1 ring-outline-variant/40"
+    >
+      <!-- TopNavBar -->
+      <header
+        class="bg-surface-container-low/80 dark:bg-surface-container-low/80 backdrop-blur-2xl text-on-surface dark:text-on-surface docked full-width top rounded-t-xl shadow-lg flex justify-between items-center w-full px-3.5 py-2.5 shrink-0 z-10"
+      >
+        <div class="flex items-center gap-2">
+          <div aria-hidden="true" class="w-4 h-4 rounded-full copper-orb shrink-0"></div>
+          <span
+            class="font-headline italic text-xl text-on-surface dark:text-on-surface tracking-tight leading-none"
+            >Gematron</span
+          >
+          <span
+            class="font-label text-[9px] tracking-widest px-1.5 py-0.5 rounded bg-surface-container-high/90 text-on-surface-variant ring-1 ring-outline-variant/40"
+            >IDLE</span
+          >
+        </div>
+        <div class="flex items-center gap-2">
+          <div
+            class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/80 ring-1 ring-outline-variant/40"
+          >
+            <span class="font-label text-[9px] text-on-surface-variant tracking-tight"
+              >gemini-3.8-live</span
+            >
+            <span
+              class="font-label text-[8px] font-semibold px-1 py-px rounded bg-primary-container/20 text-primary"
+              >AGENT</span
+            >
+          </div>
+          <div class="flex items-center gap-0.5">
+            <button
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="mic"
+              title="Microphone"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px] block">mic</span>
+            </button>
+            <button
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="graphic_eq"
+              title="Waveform"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px] block">graphic_eq</span>
+            </button>
+            <button
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="tune"
+              title="Tune"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px] block">tune</span>
+            </button>
+            <button
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="push_pin"
+              title="Pin Window"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px] block">push_pin</span>
+            </button>
+            <button
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="minimize"
+              title="Minimize"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px] block">minimize</span>
+            </button>
+            <button
+              class="p-1 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="close"
+              title="Close"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px] block">close</span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <!-- Main HUD Body -->
+      <div class="flex flex-1 overflow-hidden">
+        <!-- Left 56px SideNavBar -->
+        <aside
+          class="bg-surface-container-lowest/70 dark:bg-surface-container-lowest/70 backdrop-blur-2xl text-on-surface dark:text-on-surface docked left-0 w-14 rounded-bl-xl shadow-md flex flex-col items-center justify-between py-3.5 h-full shrink-0 border-r border-outline-variant/30 dark:border-outline-variant/30"
+        >
+          <nav
+            aria-label="Primary Navigation"
+            class="flex flex-col items-center gap-2 w-full px-1.5"
+          >
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 bg-primary-container/20 text-primary dark:text-primary font-bold ring-1 ring-primary/40 shadow-[0_0_12px_rgba(232,151,90,0.2)] active:scale-95 transition-all duration-200"
+              data-icon="task_alt"
+              data-weight="fill"
+              title="Tasks"
+              type="button"
+            >
+              <span
+                class="material-symbols-outlined text-[18px]"
+                style="font-variation-settings: 'FILL' 1"
+                >task_alt</span
+              >
+              <span class="text-[9px] font-body leading-none">Tasks</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="chat_bubble"
+              title="Chat"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">chat_bubble</span>
+              <span class="text-[9px] font-body leading-none">Chat</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="mic"
+              title="Voice"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">mic</span>
+              <span class="text-[9px] font-body leading-none">Voice</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="terminal"
+              title="Code"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">terminal</span>
+              <span class="text-[9px] font-body leading-none">Code</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="folder_open"
+              title="Files"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">folder_open</span>
+              <span class="text-[9px] font-body leading-none">Files</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="history"
+              title="History"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">history</span>
+              <span class="text-[9px] font-body leading-none">History</span>
+            </button>
+          </nav>
+          <div class="w-full px-1.5">
+            <button
+              class="w-full py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="settings"
+              title="Settings"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">settings</span>
+              <span class="text-[9px] font-body leading-none">Settings</span>
+            </button>
+          </div>
+        </aside>
+        <!-- Right Main Content Canvas -->
+        <section class="flex-1 flex flex-col overflow-hidden bg-surface-container-low/40">
+          <!-- Telemetry Sub-bar -->
+          <div
+            class="px-3.5 py-2 flex items-center justify-between bg-surface-container-lowest/50 border-b border-outline-variant/20 shrink-0"
+          >
+            <div class="flex items-center gap-2 font-label text-[9px] text-on-surface-variant">
+              <span class="flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                Vision on demand
+              </span>
+              <span class="text-outline-variant">·</span>
+              <span>Ask first</span>
+            </div>
+            <div class="flex items-center gap-2 font-label text-[9px]">
+              <span class="text-on-surface-variant/80">CPU 12% · RAM 44%</span>
+              <span
+                class="px-1.5 py-0.5 rounded bg-primary-container/15 text-primary font-semibold tracking-wider"
+                >TASKS</span
+              >
+            </div>
+          </div>
+          <!-- Task Protocol Glass Panel -->
+          <div class="flex-1 flex flex-col p-3.5 gap-3 overflow-hidden">
+            <!-- 1. Panel Header -->
+            <div class="flex items-center justify-between shrink-0">
+              <h1 class="font-label text-[10px] tracking-wider text-on-surface-variant font-medium">
+                TASK PROTOCOL · AUTONOMOUS DIRECTIVES
+              </h1>
+              <span
+                class="font-label text-[9px] px-2 py-0.5 rounded-full bg-surface-container-high/90 text-primary ring-1 ring-primary/30"
+                id="progress-pill"
+                >2 OF 5 COMPLETE</span
+              >
+            </div>
+            <!-- 2. Add Directive Bar -->
+            <form
+              class="flex items-center gap-2 p-1.5 rounded-xl bg-surface-container-lowest/80 ring-1 ring-outline-variant/40 focus-within:ring-primary/50 transition-all shrink-0 shadow-inner"
+              id="add-directive-form"
+            >
+              <input
+                autocomplete="off"
+                class="flex-1 bg-transparent border-none text-xs text-on-surface placeholder:text-outline focus:ring-0 px-2 py-1 font-body"
+                id="directive-input"
+                placeholder="Add a directive…"
+                type="text"
+              />
+              <button
+                class="px-3 py-1 rounded-full bg-primary-container text-on-primary-fixed font-body text-xs font-medium shadow-[0_0_12px_rgba(232,151,90,0.4)] hover:bg-primary active:scale-95 transition-all duration-200"
+                type="submit"
+              >
+                Add
+              </button>
+            </form>
+            <!-- 3. Translucent Glass Task Checklist -->
+            <div class="flex-1 overflow-y-auto custom-scrollbar space-y-2 pr-0.5" id="task-list">
+              <!-- Task 1: DONE -->
+              <div
+                class="task-card group flex items-start gap-2.5 p-2.5 rounded-xl bg-surface-container/60 backdrop-blur-md ring-1 ring-outline-variant/30 glass-specular-top transition-all duration-200"
+                data-done="true"
+              >
+                <button
+                  aria-label="Toggle task"
+                  class="task-toggle mt-0.5 w-4 h-4 rounded flex items-center justify-center bg-primary-container text-on-primary-fixed shrink-0 transition-all"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[13px] font-bold">check</span>
+                </button>
+                <div class="flex-1 min-w-0">
+                  <p class="task-text text-xs text-on-surface-variant line-through leading-snug">
+                    Verify Gemini 3.8 Live WebSocket handshake
+                  </p>
+                  <div class="mt-1.5 flex items-center gap-1.5">
+                    <span
+                      class="task-badge font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-high/80 text-on-surface-variant/80"
+                      >DONE</span
+                    >
+                  </div>
+                </div>
+                <button
+                  aria-label="Delete task"
+                  class="task-delete opacity-0 group-hover:opacity-100 p-1 rounded-lg text-outline hover:text-error hover:bg-surface-container-high/60 transition-all"
+                  data-icon="delete"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[15px] block">delete</span>
+                </button>
+              </div>
+              <!-- Task 2: DONE -->
+              <div
+                class="task-card group flex items-start gap-2.5 p-2.5 rounded-xl bg-surface-container/60 backdrop-blur-md ring-1 ring-outline-variant/30 glass-specular-top transition-all duration-200"
+                data-done="true"
+              >
+                <button
+                  aria-label="Toggle task"
+                  class="task-toggle mt-0.5 w-4 h-4 rounded flex items-center justify-center bg-primary-container text-on-primary-fixed shrink-0 transition-all"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[13px] font-bold">check</span>
+                </button>
+                <div class="flex-1 min-w-0">
+                  <p class="task-text text-xs text-on-surface-variant line-through leading-snug">
+                    Capture workspace layout snapshot via Vision
+                  </p>
+                  <div class="mt-1.5 flex items-center gap-1.5">
+                    <span
+                      class="task-badge font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-high/80 text-on-surface-variant/80"
+                      >DONE</span
+                    >
+                  </div>
+                </div>
+                <button
+                  aria-label="Delete task"
+                  class="task-delete opacity-0 group-hover:opacity-100 p-1 rounded-lg text-outline hover:text-error hover:bg-surface-container-high/60 transition-all"
+                  data-icon="delete"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[15px] block">delete</span>
+                </button>
+              </div>
+              <!-- Task 3: IN PROGRESS · COPPER GLOW -->
+              <div
+                class="task-card group flex items-start gap-2.5 p-2.5 rounded-xl bg-surface-container-high/75 backdrop-blur-md ring-1 ring-primary/50 shadow-[0_0_16px_rgba(232,151,90,0.18)] glass-specular-top transition-all duration-200"
+                data-done="false"
+              >
+                <button
+                  aria-label="Toggle task"
+                  class="task-toggle mt-0.5 w-4 h-4 rounded flex items-center justify-center bg-surface-container-lowest/80 ring-1 ring-primary/60 text-transparent hover:ring-primary shrink-0 transition-all"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[13px] font-bold">check</span>
+                </button>
+                <div class="flex-1 min-w-0">
+                  <p class="task-text text-xs text-on-surface font-medium leading-snug">
+                    Audit non-blocking tool declarations for extended thinking
+                  </p>
+                  <div class="mt-1.5 flex items-center gap-1.5">
+                    <span
+                      class="task-badge font-label text-[9px] px-1.5 py-0.5 rounded bg-primary-container/20 text-primary ring-1 ring-primary/40 flex items-center gap-1"
+                    >
+                      <span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+                      IN PROGRESS
+                    </span>
+                  </div>
+                </div>
+                <button
+                  aria-label="Delete task"
+                  class="task-delete opacity-0 group-hover:opacity-100 p-1 rounded-lg text-outline hover:text-error hover:bg-surface-container-high/60 transition-all"
+                  data-icon="delete"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[15px] block">delete</span>
+                </button>
+              </div>
+              <!-- Task 4: QUEUED -->
+              <div
+                class="task-card group flex items-start gap-2.5 p-2.5 rounded-xl bg-surface-container/60 backdrop-blur-md ring-1 ring-outline-variant/30 glass-specular-top transition-all duration-200"
+                data-done="false"
+              >
+                <button
+                  aria-label="Toggle task"
+                  class="task-toggle mt-0.5 w-4 h-4 rounded flex items-center justify-center bg-surface-container-lowest/80 ring-1 ring-outline-variant text-transparent hover:ring-primary/60 shrink-0 transition-all"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[13px] font-bold">check</span>
+                </button>
+                <div class="flex-1 min-w-0">
+                  <p class="task-text text-xs text-on-surface leading-snug">
+                    Prepare concise daily engineering brief
+                  </p>
+                  <div class="mt-1.5 flex items-center gap-1.5">
+                    <span
+                      class="task-badge font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-outline"
+                      >QUEUED</span
+                    >
+                  </div>
+                </div>
+                <button
+                  aria-label="Delete task"
+                  class="task-delete opacity-0 group-hover:opacity-100 p-1 rounded-lg text-outline hover:text-error hover:bg-surface-container-high/60 transition-all"
+                  data-icon="delete"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[15px] block">delete</span>
+                </button>
+              </div>
+              <!-- Task 5: QUEUED -->
+              <div
+                class="task-card group flex items-start gap-2.5 p-2.5 rounded-xl bg-surface-container/60 backdrop-blur-md ring-1 ring-outline-variant/30 glass-specular-top transition-all duration-200"
+                data-done="false"
+              >
+                <button
+                  aria-label="Toggle task"
+                  class="task-toggle mt-0.5 w-4 h-4 rounded flex items-center justify-center bg-surface-container-lowest/80 ring-1 ring-outline-variant text-transparent hover:ring-primary/60 shrink-0 transition-all"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[13px] font-bold">check</span>
+                </button>
+                <div class="flex-1 min-w-0">
+                  <p class="task-text text-xs text-on-surface leading-snug">
+                    Export Obsidian session transcript to Markdown
+                  </p>
+                  <div class="mt-1.5 flex items-center gap-1.5">
+                    <span
+                      class="task-badge font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-outline"
+                      >QUEUED</span
+                    >
+                  </div>
+                </div>
+                <button
+                  aria-label="Delete task"
+                  class="task-delete opacity-0 group-hover:opacity-100 p-1 rounded-lg text-outline hover:text-error hover:bg-surface-container-high/60 transition-all"
+                  data-icon="delete"
+                  type="button"
+                >
+                  <span class="material-symbols-outlined text-[15px] block">delete</span>
+                </button>
+              </div>
+            </div>
+            <!-- 4. Bottom Action Card -->
+            <button
+              class="w-full py-2.5 px-3.5 rounded-xl bg-surface-container-high/80 backdrop-blur-xl ring-1 ring-primary/35 shadow-[0_0_20px_rgba(232,151,90,0.16)] hover:ring-primary/70 hover:bg-surface-container-highest/90 active:scale-[0.99] transition-all duration-200 flex items-center justify-center gap-2.5 shrink-0 glass-specular-top group"
+              type="button"
+            >
+              <span
+                class="w-4 h-4 rounded-full copper-orb-mini flex items-center justify-center shrink-0"
+              >
+                <span
+                  class="material-symbols-outlined text-[10px] text-on-primary-fixed"
+                  style="font-variation-settings: 'FILL' 1"
+                  >auto_awesome</span
+                >
+              </span>
+              <span
+                class="text-xs font-medium text-on-surface group-hover:text-primary transition-colors"
+                >Ask Gematron to plan my day</span
+              >
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script>
+      (function () {
+        const taskList = document.getElementById('task-list');
+        const progressPill = document.getElementById('progress-pill');
+        const form = document.getElementById('add-directive-form');
+        const input = document.getElementById('directive-input');
+
+        function updateProgress() {
+          const cards = taskList.querySelectorAll('.task-card');
+          const doneCount = taskList.querySelectorAll('.task-card[data-done="true"]').length;
+          progressPill.textContent = `${doneCount} OF ${cards.length} COMPLETE`;
+        }
+
+        taskList.addEventListener('click', (e) => {
+          const toggleBtn = e.target.closest('.task-toggle');
+          if (toggleBtn) {
+            const card = toggleBtn.closest('.task-card');
+            const isDone = card.getAttribute('data-done') === 'true';
+            const textEl = card.querySelector('.task-text');
+            const badgeEl = card.querySelector('.task-badge');
+
+            if (isDone) {
+              card.setAttribute('data-done', 'false');
+              toggleBtn.className =
+                'task-toggle mt-0.5 w-4 h-4 rounded flex items-center justify-center bg-surface-container-lowest/80 ring-1 ring-outline-variant text-transparent hover:ring-primary/60 shrink-0 transition-all';
+              textEl.classList.remove('line-through', 'text-on-surface-variant');
+              textEl.classList.add('text-on-surface');
+              badgeEl.className =
+                'task-badge font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-outline';
+              badgeEl.textContent = 'QUEUED';
+            } else {
+              card.setAttribute('data-done', 'true');
+              toggleBtn.className =
+                'task-toggle mt-0.5 w-4 h-4 rounded flex items-center justify-center bg-primary-container text-on-primary-fixed shrink-0 transition-all';
+              textEl.classList.add('line-through', 'text-on-surface-variant');
+              textEl.classList.remove('text-on-surface', 'font-medium');
+              badgeEl.className =
+                'task-badge font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-high/80 text-on-surface-variant/80';
+              badgeEl.textContent = 'DONE';
+            }
+            updateProgress();
+            return;
+          }
+
+          const deleteBtn = e.target.closest('.task-delete');
+          if (deleteBtn) {
+            const card = deleteBtn.closest('.task-card');
+            card.remove();
+            updateProgress();
+          }
+        });
+
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const value = input.value.trim();
+          if (!value) return;
+
+          const card = document.createElement('div');
+          card.className =
+            'task-card group flex items-start gap-2.5 p-2.5 rounded-xl bg-surface-container/60 backdrop-blur-md ring-1 ring-outline-variant/30 glass-specular-top transition-all duration-200';
+          card.setAttribute('data-done', 'false');
+          card.innerHTML = `
+          <button type="button" class="task-toggle mt-0.5 w-4 h-4 rounded flex items-center justify-center bg-surface-container-lowest/80 ring-1 ring-outline-variant text-transparent hover:ring-primary/60 shrink-0 transition-all" aria-label="Toggle task">
+            <span class="material-symbols-outlined text-[13px] font-bold">check</span>
+          </button>
+          <div class="flex-1 min-w-0">
+            <p class="task-text text-xs text-on-surface leading-snug"></p>
+            <div class="mt-1.5 flex items-center gap-1.5">
+              <span class="task-badge font-label text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-outline">QUEUED</span>
+            </div>
+          </div>
+          <button type="button" class="task-delete opacity-0 group-hover:opacity-100 p-1 rounded-lg text-outline hover:text-error hover:bg-surface-container-high/60 transition-all" data-icon="delete" aria-label="Delete task">
+            <span class="material-symbols-outlined text-[15px] block">delete</span>
+          </button>
+        `;
+          card.querySelector('.task-text').textContent = value;
+          taskList.appendChild(card);
+          input.value = '';
+          updateProgress();
+        });
+      })();
+    </script>
+  </body>
+</html>

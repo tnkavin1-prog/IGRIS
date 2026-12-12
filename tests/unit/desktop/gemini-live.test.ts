@@ -23,6 +23,871 @@ describe('GeminiLiveService', () => {
     });
   });
 
+  it('delegates one complex goal per admitted turn and permits explicit offline agent commands', async () => {
+    const guarded = new GeminiLiveService(cdpClient, {
+      nativeInput: new NativeInputService({ mockMode: true }),
+      computerVision: new ComputerVisionService({ mockMode: true }),
+      appManager: new AppManagerService({ mockMode: true }),
+      semanticDesktop: {} as any,
+    });
+    const state = guarded as any;
+    const run = vi
+      .spyOn(state, 'runComputerUseSession')
+      .mockResolvedValue({ success: true, verified: true, mode: 'semantic' });
+    try {
+      expect(guarded.sendText('agent: inspect and update the fixture')).toBe(true);
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(state.localLaunchInFlight).toBe(false));
+      const send = vi.fn();
+      state.socket = { readyState: 1, send, bufferedAmount: 0, close: () => {} };
+      await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+      guarded.sendText('Change the fixture');
+      await state.handleToolCalls([
+        { id: 'first-goal', name: 'autonomous_goal', args: { goal: 'Change the fixture' } },
+      ]);
+      await state.handleToolCalls([
+        {
+          id: 'second-goal',
+          name: 'autonomous_goal',
+          args: { goal: 'Change the same fixture again' },
+        },
+      ]);
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(run.mock.calls[1]![1]).toMatchObject({ mode: 'semantic', smoothPointer: true });
+    } finally {
+      guarded.disconnect();
+      run.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('routes an admitted voice goal and offline goal through Gemini semantic execution with smooth pointer', async () => {
+    const guarded = new GeminiLiveService(cdpClient, {
+      nativeInput: new NativeInputService({ mockMode: true }),
+      computerVision: new ComputerVisionService({ mockMode: true }),
+      appManager: new AppManagerService({ mockMode: true }),
+      semanticDesktop: {} as any,
+    });
+    const state = guarded as any;
+    const run = vi
+      .spyOn(state, 'runComputerUseSession')
+      .mockResolvedValue({ success: true, mode: 'semantic' });
+    try {
+      expect(guarded.sendText('agent: inspect the fixture')).toBe(true);
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(state.localLaunchInFlight).toBe(false));
+      expect(run.mock.calls[0]![1]).toMatchObject({ mode: 'semantic', smoothPointer: true });
+      state.socket = { readyState: 1, send: vi.fn(), bufferedAmount: 0, close: () => {} };
+      await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+      guarded.sendText('Reveal the fixture receipt');
+      await state.handleToolCalls([
+        { id: 'visible-first', name: 'visual_goal', args: { goal: 'Reveal the fixture receipt' } },
+      ]);
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(run.mock.calls[1]![1]).toEqual({ mode: 'semantic', smoothPointer: true });
+    } finally {
+      guarded.disconnect();
+      run.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('rejects a replay of a physical click with a new call ID until the next request', async () => {
+    const chromePagePointer = vi
+      .fn()
+      .mockResolvedValue({ success: true, verified: true, scope: 'pointer_delivery_only' });
+    const hud = new GeminiLiveService(cdpClient, {
+      nativeInput: new NativeInputService({ mockMode: true }),
+      computerVision: new ComputerVisionService({ mockMode: true }),
+      appManager: new AppManagerService({ mockMode: true }),
+      semanticDesktop: { chromePagePointer } as any,
+    });
+    const state = hud as any;
+    state.socket = { readyState: 1, send: vi.fn(), bufferedAmount: 0, close: () => {} };
+    const call = (id: string) =>
+      state.handleToolCalls([
+        { id, name: 'chrome_page_pointer', args: { name: 'Reveal', action: 'click' } },
+      ]);
+    try {
+      await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+      hud.sendText('Click Reveal');
+      await call('first');
+      await call('replay');
+      expect(chromePagePointer).toHaveBeenCalledTimes(1);
+      state.beginQuestion('voice');
+      await call('next-request');
+      expect(chromePagePointer).toHaveBeenCalledTimes(2);
+    } finally {
+      hud.disconnect();
+    }
+  });
+
+  it('routes exact typed launches locally without sending a cloud turn', async () => {
+    const guarded = new GeminiLiveService(cdpClient, {
+      nativeInput: new NativeInputService({ mockMode: true }),
+      computerVision: new ComputerVisionService({ mockMode: true }),
+      appManager: new AppManagerService({ mockMode: true }),
+      semanticDesktop: {} as any,
+    });
+    const send = vi.fn();
+    (guarded as any).socket = { readyState: 1, send, bufferedAmount: 0, close: () => {} };
+    const launch = vi.spyOn(AppManagerService.prototype, 'launchApplication').mockResolvedValue({
+      ok: true,
+      verified: true,
+      appName: 'chrome',
+      windowTitle: 'Google Chrome',
+    });
+    try {
+      expect(guarded.sendText('Open Chrome')).toBe(true);
+      await vi.waitFor(() =>
+        expect(
+          guarded
+            .getConversationSnapshot()
+            .some((m) => m.kind === 'assistant' && m.text?.includes('Google Chrome')),
+        ).toBe(true),
+      );
+      expect(launch).toHaveBeenCalledTimes(1);
+      expect(send).not.toHaveBeenCalled();
+      expect(guarded.getConversationSnapshot().filter((m) => m.kind === 'user')).toHaveLength(1);
+    } finally {
+      guarded.disconnect();
+      launch.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('stops desktop fallback actions after a failed application launch until another explicit question', async () => {
+    const state = service as any;
+    const send = vi.fn();
+    state.socket = { readyState: 1, send, bufferedAmount: 0, close: () => {} };
+    const launch = vi.spyOn(AppManagerService.prototype, 'launchApplication').mockResolvedValue({
+      ok: false,
+      verified: false,
+      appName: 'chrome',
+      error: 'Chrome window unavailable',
+    });
+    const maximize = vi.spyOn(AppManagerService.prototype, 'maximizeWindow');
+    const capture = vi.spyOn(ComputerVisionService.prototype, 'captureScreen');
+    try {
+      await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+      service.sendText('Open Chrome');
+      await state.handleToolCalls([
+        { id: 'launch-fail', name: 'launch_application', args: { app_name: 'chrome' } },
+      ]);
+      await state.handleToolCalls([
+        { id: 'max-after-fail', name: 'maximize_window', args: { window_title: 'chrome' } },
+        { id: 'shot-after-fail', name: 'computer_use_screenshot', args: {} },
+      ]);
+      expect(launch).toHaveBeenCalledTimes(1);
+      expect(maximize).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
+      expect(
+        service
+          .getConversationSnapshot()
+          .some((m) => m.kind === 'assistant' && m.text?.includes('Chrome window unavailable')),
+      ).toBe(true);
+      service.sendText('Try opening Chrome again');
+      await state.handleToolCalls([
+        { id: 'new-launch', name: 'launch_application', args: { app_name: 'Google Chrome' } },
+      ]);
+      expect(launch).toHaveBeenCalledTimes(2);
+    } finally {
+      service.disconnect();
+      launch.mockRestore();
+      maximize.mockRestore();
+      capture.mockRestore();
+    }
+  });
+
+  it('runs at most one web lookup at a time for a question and never repeats a successful lookup', async () => {
+    const search = vi.spyOn(
+      await import('../../../apps/desktop-hud/src/main/web-search.js'),
+      'webSearch',
+    );
+    let finish!: (value: any) => void;
+    search.mockResolvedValue({
+      query: 'duplicate',
+      news: false,
+      hits: [],
+      providers: [],
+      fetchedAt: '',
+    });
+    search.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const send = vi.fn();
+    const state = service as any;
+    state.socket = { readyState: 1, send, bufferedAmount: 0 };
+    const first = state.handleToolCalls([
+      { id: 'search-a', name: 'web_search', args: { query: 'historical states of India' } },
+    ]);
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    const duplicate = state.handleToolCalls([
+      { id: 'search-b', name: 'web_search', args: { query: '  HISTORICAL states of India ' } },
+    ]);
+    try {
+      await vi.waitFor(() => expect(send).toHaveBeenCalled(), { timeout: 500 });
+      expect(search).toHaveBeenCalledTimes(1);
+      finish({
+        query: 'historical states of India',
+        news: false,
+        hits: [
+          { title: 'Evidence', url: 'https://example.com/source', snippet: 'Historical evidence' },
+        ],
+        providers: [],
+        fetchedAt: '',
+      });
+      await Promise.all([first, duplicate]);
+      await state.handleToolCalls([
+        { id: 'search-c', name: 'web_search', args: { query: 'Indian states in 1956' } },
+      ]);
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(
+        service
+          .getConversationSnapshot()
+          .filter((m) => m.kind === 'tool' && m.status === 'ok' && m.name === 'web_search'),
+      ).toHaveLength(1);
+    } finally {
+      finish?.({ query: 'cancelled', news: false, hits: [], providers: [], fetchedAt: '' });
+      service.disconnect();
+      search.mockRestore();
+    }
+  });
+
+  it('ignores unsolicited captions, audio and tool requests when there is no locally admitted input', async () => {
+    const guarded = new GeminiLiveService(cdpClient, {
+      nativeInput: new NativeInputService({ mockMode: true }),
+      computerVision: new ComputerVisionService({ mockMode: true }),
+      appManager: new AppManagerService({ mockMode: true }),
+      voiceClassifier: { isSpeech: () => false, reset: () => {}, dispose: () => {} },
+    });
+    const state = guarded as any;
+    const send = vi.fn(),
+      audio = vi.fn();
+    guarded.on('audio-chunk', audio);
+    state.socket = { readyState: 1, send, bufferedAmount: 0 };
+    const search = vi
+      .spyOn(await import('../../../apps/desktop-hud/src/main/web-search.js'), 'webSearch')
+      .mockResolvedValue({
+        query: 'unexpected',
+        news: false,
+        hits: [],
+        providers: [],
+        fetchedAt: '',
+      });
+    try {
+      await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+      await state.handleServerMessage(
+        JSON.stringify({
+          serverContent: {
+            inputTranscription: { text: 'Sí.' },
+            outputTranscription: { text: 'Please speak English.' },
+            modelTurn: {
+              parts: [{ inlineData: { data: 'AAAA', mimeType: 'audio/pcm;rate=24000' } }],
+            },
+            turnComplete: true,
+          },
+        }),
+      );
+      await state.handleServerMessage(
+        JSON.stringify({
+          toolCall: {
+            functionCalls: [
+              { id: 'unrequested', name: 'web_search', args: { query: 'unexpected' } },
+            ],
+          },
+        }),
+      );
+      expect(
+        guarded
+          .getConversationSnapshot()
+          .filter((m) => m.kind === 'user' || m.kind === 'assistant'),
+      ).toHaveLength(0);
+      expect(audio).not.toHaveBeenCalled();
+      expect(search).not.toHaveBeenCalled();
+      expect(guarded.sendText('Explain the Constitution')).toBe(true);
+      await state.handleServerMessage(
+        JSON.stringify({
+          serverContent: { outputTranscription: { text: 'An answer.' }, turnComplete: true },
+        }),
+      );
+      expect(
+        guarded
+          .getConversationSnapshot()
+          .filter((m) => m.kind === 'assistant')
+          .map((m) => m.text),
+      ).toEqual(['An answer.']);
+      await state.handleServerMessage(
+        JSON.stringify({
+          serverContent: {
+            inputTranscription: { text: 'Ja.' },
+            outputTranscription: { text: 'Unwanted response.' },
+            turnComplete: true,
+          },
+        }),
+      );
+      expect(
+        guarded
+          .getConversationSnapshot()
+          .filter((m) => m.kind === 'user')
+          .map((m) => m.text),
+      ).toEqual(['Explain the Constitution']);
+    } finally {
+      guarded.disconnect();
+      search.mockRestore();
+    }
+  });
+
+  it('uses the original sent PCM for independent captioning and never publishes the wrong-language provider text', async () => {
+    let complete!: (text: string) => void;
+    const caption = vi.fn(
+      (_pcm: Buffer, _signal: AbortSignal) =>
+        new Promise<string>((resolve) => {
+          complete = resolve;
+        }),
+    );
+    const guarded = new GeminiLiveService(cdpClient, {
+      nativeInput: new NativeInputService({ mockMode: true }),
+      computerVision: new ComputerVisionService({ mockMode: true }),
+      appManager: new AppManagerService({ mockMode: true }),
+      voiceClassifier: { isSpeech: () => true, reset: () => {}, dispose: () => {} },
+      voiceCaptionTranscriber: caption,
+    });
+    const state = guarded as any;
+    const sent: any[] = [];
+    state.socket = {
+      readyState: 1,
+      send: (raw: string) => sent.push(JSON.parse(raw)),
+      close: () => {},
+      bufferedAmount: 0,
+    };
+    try {
+      await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+      const id = guarded.getAudioStreamId()!,
+        base = Date.now();
+      const pcm = Buffer.alloc(2000);
+      for (let i = 0; i < 1000; i++) pcm.writeInt16LE(Math.round(3500 * Math.sin(i * 0.08)), i * 2);
+      for (let n = 0; n < 12; n++)
+        expect(
+          guarded.sendSequencedAudioChunk(pcm.toString('base64'), {
+            streamId: id,
+            sequence: n,
+            sampleOffset: n * 1000,
+            sampleCount: 1000,
+            capturedAtMs: base,
+            speaking: true,
+          }),
+        ).toBe(true);
+      await state.handleServerMessage(
+        JSON.stringify({ serverContent: { inputTranscription: { text: '¿Me oyes?' } } }),
+      );
+      expect(
+        guarded
+          .getConversationSnapshot()
+          .filter((m) => m.kind === 'user')
+          .map((m) => m.captionState),
+      ).toEqual(['pending']);
+      expect(guarded.getConversationSnapshot().some((m) => m.text?.includes('¿Me oyes?'))).toBe(
+        false,
+      );
+      await state.handleServerMessage(
+        JSON.stringify({
+          serverContent: { outputTranscription: { text: 'Yes, I can hear you.' } },
+        }),
+      );
+      expect(caption).toHaveBeenCalledTimes(1);
+      const expected = Buffer.concat(
+        sent
+          .filter((x) => x.realtimeInput?.audio)
+          .map((x) => Buffer.from(x.realtimeInput.audio.data, 'base64')),
+      );
+      expect(Buffer.compare(caption.mock.calls[0]![0], expected)).toBe(0);
+      await state.handleServerMessage(
+        JSON.stringify({
+          serverContent: { inputTranscription: { text: ' ¿Me escuchas?' }, turnComplete: true },
+        }),
+      );
+      expect(caption).toHaveBeenCalledTimes(1);
+      expect(guarded.getConversationSnapshot().find((m) => m.kind === 'assistant')?.text).toBe(
+        'Yes, I can hear you.',
+      );
+      complete('Can you hear me?');
+      await vi.waitFor(() =>
+        expect(guarded.getConversationSnapshot().find((m) => m.kind === 'user')).toMatchObject({
+          text: 'Can you hear me?',
+          captionState: 'complete',
+        }),
+      );
+      expect(guarded.getConversationSnapshot().filter((m) => m.kind === 'user')).toHaveLength(1);
+    } finally {
+      guarded.disconnect();
+    }
+  });
+
+  it('cancels an in-flight caption on session reset and cannot publish a late result', async () => {
+    let complete!: (text: string) => void;
+    let aborted = false;
+    const guarded = new GeminiLiveService(cdpClient, {
+      nativeInput: new NativeInputService({ mockMode: true }),
+      computerVision: new ComputerVisionService({ mockMode: true }),
+      appManager: new AppManagerService({ mockMode: true }),
+      voiceClassifier: { isSpeech: () => true, reset: () => {}, dispose: () => {} },
+      voiceCaptionTranscriber: (_pcm, signal) =>
+        new Promise<string>((resolve) => {
+          complete = resolve;
+          signal.addEventListener('abort', () => {
+            aborted = true;
+          });
+        }),
+    });
+    const state = guarded as any;
+    state.socket = { readyState: 1, send: () => {}, close: () => {}, bufferedAmount: 0 };
+    try {
+      await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+      const id = guarded.getAudioStreamId()!,
+        base = Date.now(),
+        pcm = Buffer.alloc(2000);
+      for (let i = 0; i < 1000; i++) pcm.writeInt16LE(Math.round(3500 * Math.sin(i * 0.08)), i * 2);
+      for (let n = 0; n < 12; n++)
+        guarded.sendSequencedAudioChunk(pcm.toString('base64'), {
+          streamId: id,
+          sequence: n,
+          sampleOffset: n * 1000,
+          sampleCount: 1000,
+          capturedAtMs: base,
+          speaking: true,
+        });
+      await state.handleServerMessage(
+        JSON.stringify({
+          serverContent: { outputTranscription: { text: 'Yes.' }, turnComplete: true },
+        }),
+      );
+      expect(typeof complete).toBe('function');
+      await guarded.resetConversation();
+      expect(aborted).toBe(true);
+      complete('A stale caption');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(guarded.getConversationSnapshot()).toEqual([]);
+    } finally {
+      guarded.disconnect();
+    }
+  });
+
+  it('keeps the original question through unconfirmed interruption during search and stops a repeated search loop', async () => {
+    const guarded = new GeminiLiveService(cdpClient, {
+      nativeInput: new NativeInputService({ mockMode: true }),
+      computerVision: new ComputerVisionService({ mockMode: true }),
+      appManager: new AppManagerService({ mockMode: true }),
+      voiceClassifier: { isSpeech: () => true, reset: () => {}, dispose: () => {} },
+    });
+    const state = guarded as any;
+    const send = vi.fn(),
+      close = vi.fn();
+    state.socket = { readyState: 1, send, close, bufferedAmount: 0 };
+    const search = vi
+      .spyOn(await import('../../../apps/desktop-hud/src/main/web-search.js'), 'webSearch')
+      .mockResolvedValue({
+        query: 'historical states',
+        news: false,
+        hits: [
+          { title: 'Evidence', url: 'https://example.com/source', snippet: 'Historical evidence' },
+        ],
+        providers: [],
+        fetchedAt: '',
+      });
+    try {
+      await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+      const id = guarded.getAudioStreamId()!,
+        base = Date.now();
+      const pcm = Buffer.alloc(2000);
+      for (let i = 0; i < 1000; i++) pcm.writeInt16LE(Math.round(3500 * Math.sin(i * 0.08)), i * 2);
+      for (let n = 0; n < 6; n++)
+        expect(
+          guarded.sendSequencedAudioChunk(pcm.toString('base64'), {
+            streamId: id,
+            sequence: n,
+            sampleOffset: n * 1000,
+            sampleCount: 1000,
+            capturedAtMs: base,
+            speaking: true,
+          }),
+        ).toBe(true);
+      await state.handleServerMessage(
+        JSON.stringify({
+          serverContent: {
+            inputTranscription: { text: 'How many states were in India before 1956?' },
+          },
+        }),
+      );
+      const lookup = (id: string) =>
+        state.handleServerMessage(
+          JSON.stringify({
+            toolCall: {
+              functionCalls: [{ id, name: 'web_search', args: { query: 'historical states' } }],
+            },
+          }),
+        );
+      await lookup('one');
+      await state.handleServerMessage(
+        JSON.stringify({
+          serverContent: { interrupted: true, inputTranscription: { text: 'Aha.' } },
+        }),
+      );
+      expect(
+        guarded
+          .getConversationSnapshot()
+          .filter((m) => m.kind === 'user')
+          .map((m) => m.text),
+      ).toEqual(['How many states were in India before 1956?']);
+      await lookup('two');
+      await lookup('three');
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(
+        guarded
+          .getConversationSnapshot()
+          .some((m) => m.kind === 'assistant' && m.text?.includes('stopped the loop')),
+      ).toBe(true);
+    } finally {
+      guarded.disconnect();
+      search.mockRestore();
+    }
+  });
+
+  it('keeps a lookup alive through a premature turn boundary and accepts audio without a transcript', async () => {
+    const state = service as any;
+    state.socket = { readyState: 1, send: vi.fn(), close: vi.fn() };
+    state.beginQuestion('voice');
+    const receive = (serverContent: object) =>
+      state.handleServerMessage(JSON.stringify({ serverContent }));
+    const search = vi.spyOn(
+      await import('../../../apps/desktop-hud/src/main/web-search.js'),
+      'webSearch',
+    );
+    let done!: (value: any) => void;
+    search.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          done = resolve;
+        }),
+    );
+    try {
+      const request = state.handleToolCalls([
+        { id: 'w', name: 'web_search', args: { query: 'history' } },
+      ]);
+      await vi.waitFor(() => expect(search).toHaveBeenCalled());
+      await receive({ turnComplete: true });
+      expect(state.searchInFlight).toBe(true);
+      done({
+        query: 'history',
+        hits: [{ title: 'History', url: 'https://example.org', snippet: 'Evidence' }],
+      });
+      await request;
+      expect(state.socket.send).toHaveBeenCalledOnce();
+      await receive({ turnComplete: true, interactionStatus: 'IN_PROGRESS' });
+      expect(state.activeQuestion).toBe('voice');
+      await receive({ modelTurn: { parts: [{ inlineData: { data: 'AAAAAA==' } }] } });
+      expect(state.searchAnswerTimer).toBeNull();
+      await receive({ turnComplete: true, interactionStatus: 'IDLE' });
+      expect(state.activeQuestion).toBeNull();
+      expect(service.getConversationSnapshot().some((m) => m.text?.includes('no answer'))).toBe(
+        false,
+      );
+    } finally {
+      search.mockRestore();
+      service.disconnect();
+    }
+  });
+
+  it('requests a spoken synthesis only once on an empty completed lookup and never replays actions', async () => {
+    const state = service as any;
+    const send = vi.fn();
+    state.socket = { readyState: 1, send, close: vi.fn() };
+    state.isSetupComplete = true;
+    state.beginQuestion('voice');
+    state.webSearchAttempts = 1;
+    const receive = (serverContent: object) =>
+      state.handleServerMessage(JSON.stringify({ serverContent }));
+    await receive({ turnComplete: true });
+    expect(JSON.parse(send.mock.calls[0]![0]).realtimeInput.text).toContain('Do not call');
+    await state.handleServerMessage(
+      JSON.stringify({
+        toolCall: { functionCalls: [{ id: 'x', name: 'web_search', args: { query: 'again' } }] },
+      }),
+    );
+    expect(state.webSearchAttempts).toBe(1);
+    await receive({ turnComplete: true });
+    expect(send.mock.calls.filter((c) => JSON.parse(c[0]).realtimeInput)).toHaveLength(1);
+    expect(state.activeQuestion).toBeNull();
+    service.disconnect();
+  });
+
+  it('ends a search turn that produces only a pre-search announcement, rather than claiming an answer', async () => {
+    const state = service as any;
+    const send = vi.fn();
+    state.socket = { readyState: 1, send, bufferedAmount: 0 };
+    const search = vi
+      .spyOn(await import('../../../apps/desktop-hud/src/main/web-search.js'), 'webSearch')
+      .mockResolvedValue({
+        query: 'history',
+        news: false,
+        hits: [
+          { title: 'Evidence', url: 'https://example.com/source', snippet: 'Historical evidence' },
+        ],
+        providers: [],
+        fetchedAt: '',
+      });
+    try {
+      await state.handleServerMessage(
+        JSON.stringify({ serverContent: { outputTranscription: { text: 'I will search.' } } }),
+      );
+      await state.handleToolCalls([{ id: 'once', name: 'web_search', args: { query: 'history' } }]);
+      await state.handleServerMessage(JSON.stringify({ serverContent: { turnComplete: true } }));
+      expect(
+        service
+          .getConversationSnapshot()
+          .some((m) => m.kind === 'assistant' && m.text?.includes('returned no answer')),
+      ).toBe(true);
+    } finally {
+      service.disconnect();
+      search.mockRestore();
+    }
+  });
+
+  it('drops a stale search result after an interrupted voice turn', async () => {
+    let finish!: (result: any) => void;
+    const search = vi
+      .spyOn(await import('../../../apps/desktop-hud/src/main/web-search.js'), 'webSearch')
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const state = service as any;
+    const send = vi.fn();
+    state.socket = { readyState: 1, send };
+    const pending = state.handleToolCalls([
+      { id: 'old-search', name: 'web_search', args: { query: 'old topic' } },
+    ]);
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    await state.handleServerMessage(JSON.stringify({ serverContent: { interrupted: true } }));
+    finish({
+      query: 'old topic',
+      news: false,
+      hits: [{ title: 'Old citation', url: 'https://example.com/old', snippet: 'old' }],
+      providers: [],
+      fetchedAt: '',
+    });
+    await pending;
+    expect(state.currentGroundingSources).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('admits only current stream audio at the privileged IPC boundary', async () => {
+    const state = service as any;
+    const send = vi.fn();
+    state.socket = { readyState: 1, send, bufferedAmount: 0 };
+    await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+    const id = service.getAudioStreamId();
+    expect(id).toBeTruthy();
+    const frame = {
+      streamId: id!,
+      sequence: 0,
+      sampleOffset: 0,
+      sampleCount: 2,
+      capturedAtMs: Date.now(),
+      speaking: false,
+    };
+    expect(service.sendSequencedAudioChunk('AQIDBA==', frame)).toBe(true);
+    expect(service.sendSequencedAudioChunk('AQIDBA==', frame)).toBe(false);
+    expect(
+      service.sendSequencedAudioChunk('AQIDBA==', {
+        ...frame,
+        sequence: 1,
+        sampleOffset: 2,
+        streamId: 'old',
+      }),
+    ).toBe(false);
+    // The pre-roll gate has not accumulated its 250 ms lookahead yet.
+    expect(send).not.toHaveBeenCalled();
+    service.disconnect();
+    expect(service.getAudioStreamId()).toBeNull();
+    expect(
+      service.sendSequencedAudioChunk('AQIDBA==', { ...frame, sequence: 1, sampleOffset: 2 }),
+    ).toBe(false);
+  });
+
+  it('sends silence for isolated noise and preserves confirmed voice PCM at the real audio IPC boundary', async () => {
+    const state = service as any;
+    const send = vi.fn();
+    state.socket = { readyState: 1, send, bufferedAmount: 0 };
+    await state.handleServerMessage(JSON.stringify({ setupComplete: {} }));
+    const id = service.getAudioStreamId()!;
+    const base = Date.now();
+    let seq = 0;
+    const pulse = Buffer.alloc(2000);
+    pulse.writeInt16LE(30000, 1000);
+    const quiet = Buffer.alloc(2000);
+    const voice = Buffer.alloc(2000);
+    for (let i = 0; i < 1000; i++) voice.writeInt16LE(Math.round(2200 * Math.sin(i * 0.08)), 2 * i);
+    const feed = (pcm: Buffer) => {
+      const n = seq++;
+      expect(
+        service.sendSequencedAudioChunk(pcm.toString('base64'), {
+          streamId: id,
+          sequence: n,
+          sampleOffset: n * 1000,
+          sampleCount: 1000,
+          capturedAtMs: base,
+          speaking: false,
+        }),
+      ).toBe(true);
+    };
+    for (let i = 0; i < 20; i++) feed(i === 5 ? pulse : quiet);
+    const audio = () => send.mock.calls.map((c) => JSON.parse(c[0]).realtimeInput.audio.data);
+    expect(audio()).toHaveLength(16);
+    expect(audio().every((x) => x === quiet.toString('base64'))).toBe(true);
+    for (let i = 0; i < 5; i++) feed(voice);
+    for (let i = 0; i < 16; i++) feed(quiet);
+    for (let i = 0; i < 5; i++) feed(voice);
+    for (let i = 0; i < 5; i++) feed(quiet);
+    expect(audio().filter((x) => x === voice.toString('base64'))).toHaveLength(10);
+    service.disconnect();
+  });
+  it('rejects invalid PCM and uses high/low water hysteresis without replaying dropped audio', () => {
+    const state = service as any;
+    const send = vi.fn();
+    state.socket = { readyState: 1, send, bufferedAmount: 2 * 1024 * 1024 };
+    state.isSetupComplete = true;
+    expect(service.sendAudioChunk('AQIDBA==')).toBe(false);
+    state.socket.bufferedAmount = 800 * 1024;
+    expect(service.sendAudioChunk('AQIDBA==')).toBe(false);
+    state.socket.bufferedAmount = 100;
+    expect(service.sendAudioChunk('invalid!')).toBe(false);
+    expect(service.sendAudioChunk('AQIDBA==')).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(send.mock.calls[0]?.[0]).realtimeInput.audio.data).toBe('AQIDBA==');
+  });
+
+  it('publishes a validated interactive 3D scene from a Live tool without invoking another model', async () => {
+    const state = service as any;
+    const send = vi.fn();
+    state.socket = { readyState: 1, send };
+    const scene = {
+      title: 'Two solids',
+      objects: [
+        { kind: 'box', position: [-2, 0, 0], size: [2, 2, 2], color: '#6dcaf1' },
+        { kind: 'sphere', position: [2, 0, 0], size: [2, 2, 2], color: '#f6cc80' },
+      ],
+    };
+    await state.handleToolCalls([
+      {
+        id: 'scene3d-ok',
+        name: 'teach_interactive_3d',
+        args: { scene_json: JSON.stringify(scene) },
+      },
+    ]);
+    expect(service.getConversationSnapshot().find((m) => m.scene3d)?.scene3d).toMatchObject(scene);
+    expect(
+      JSON.parse(send.mock.calls[0]?.[0]).toolResponse.functionResponses[0].response.result,
+    ).toMatchObject({ success: true, status: 'prepared' });
+  });
+
+  it('rejects a 3D scene with external assets or excessive geometry and never displays it', async () => {
+    const state = service as any;
+    const send = vi.fn();
+    state.socket = { readyState: 1, send };
+    const scene = {
+      title: 'Unsafe',
+      objects: [
+        {
+          kind: 'box',
+          position: [0, 0, 0],
+          size: [1000000, 1, 1],
+          color: '#ffffff',
+          asset: 'https://example.com/model.glb',
+        },
+      ],
+    };
+    await state.handleToolCalls([
+      {
+        id: 'scene3d-bad',
+        name: 'teach_interactive_3d',
+        args: { scene_json: JSON.stringify(scene) },
+      },
+    ]);
+    expect(service.getConversationSnapshot().some((m) => m.scene3d)).toBe(false);
+    expect(
+      JSON.parse(send.mock.calls[0]?.[0]).toolResponse.functionResponses[0].response.result,
+    ).toMatchObject({ success: false, verified: false, status: 'invalid' });
+  });
+
+  it('creates an explicitly requested interactive cylinder locally without a cloud connection', () => {
+    expect(service.sendText('Show me an interactive 3D cylinder')).toBe(true);
+    expect(
+      service.getConversationSnapshot().find((m) => m.scene3d)?.scene3d?.objects[0]?.kind,
+    ).toBe('cylinder');
+  });
+
+  it('rejects malformed tool coordinates before invoking native input', async () => {
+    const send = vi.fn();
+    (service as any).socket = { readyState: 1, send };
+    const click = vi.spyOn((service as any).nativeInput, 'mouseClick');
+    await (service as any).handleToolCalls([
+      { id: 'malformed', name: 'computer_use_click', args: { x: '100', y: 200 } },
+    ]);
+    expect(click).not.toHaveBeenCalled();
+    const result = JSON.parse(send.mock.calls[0]?.[0]).toolResponse.functionResponses[0].response
+      .result;
+    expect(result).toMatchObject({ success: false, verified: false, status: 'invalid' });
+  });
+
+  it('executes a replayed provider call ID only once, even for intentional-repeat tools', async () => {
+    const send = vi.fn();
+    (service as any).socket = { readyState: 1, send };
+    const click = vi.spyOn((service as any).nativeInput, 'mouseClick');
+    const call = { id: 'replayed-click', name: 'computer_use_click', args: { x: 100, y: 200 } };
+    await (service as any).handleToolCalls([call]);
+    await (service as any).handleToolCalls([call]);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a busy result for every overflow call without starting an executor', async () => {
+    const sent: any[] = [];
+    (service as any).socket = { readyState: 1, send: (v: string) => sent.push(JSON.parse(v)) };
+    const queue = (service as any).toolQueue;
+    vi.spyOn(queue, 'enqueue').mockReturnValue({ accepted: false, done: Promise.resolve() });
+    const execute = vi.spyOn(service as any, 'executeToolCalls');
+    await (service as any).handleServerMessage(
+      JSON.stringify({
+        toolCall: {
+          functionCalls: [
+            { id: 'busy-a', name: 'launch_application', args: { appName: 'Chrome' } },
+            { id: 'busy-b', name: 'web_search', args: { query: 'test' } },
+          ],
+        },
+      }),
+    );
+    expect(execute).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(1);
+    expect(
+      sent[0].toolResponse.functionResponses.map((r: any) => [
+        r.id,
+        r.response.result.status,
+        r.response.result.success,
+      ]),
+    ).toEqual([
+      ['busy-a', 'busy', false],
+      ['busy-b', 'busy', false],
+    ]);
+    expect((service as any).pendingToolIds.size).toBe(0);
+  });
+
   it('serializes tool batches from separate Live messages', async () => {
     const sent: any[] = [];
     (service as any).socket = {
@@ -185,6 +1050,20 @@ describe('GeminiLiveService', () => {
     live.dispose();
   });
 
+  it('exposes only credential presence to the renderer and preserves a saved key on blank replacement', () => {
+    const field = 'api' + 'Key';
+    service.updateSettings({ [field]: 'test-private-credential' });
+    const event = vi.fn();
+    service.on('settings-updated', event);
+    const pub = service.rendererSettings;
+    expect(JSON.stringify(pub)).not.toContain('test-private-credential');
+    expect(pub.apiKeyConfigured).toBe(true);
+    service.updateRendererSettings({ [field]: '', voice: 'Puck' });
+    expect(service.currentSettings.apiKey).toBe('test-private-credential');
+    expect(service.rendererSettings.voice).toBe('Puck');
+    expect(JSON.stringify(event.mock.calls)).not.toContain('test-private-credential');
+  });
+
   it('updates settings and emits settings-updated', () => {
     let updated: any = null;
     service.on('settings-updated', (s) => {
@@ -324,6 +1203,9 @@ describe('GeminiLiveService', () => {
   });
 
   it('handles teach_visual_blackboard tool call and emits blackboard-lesson', async () => {
+    vi.spyOn(service as any, 'createIllustration').mockResolvedValue(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="80" height="80"/></svg>',
+    );
     let emittedLesson: any = null;
     service.on('blackboard-lesson', (l) => {
       emittedLesson = l;
@@ -359,6 +1241,118 @@ describe('GeminiLiveService', () => {
     expect(emittedLesson.latexFormula).toContain('\\frac{-b');
   });
 
+  it('renders the reported cylinder and triangle through the actual Live tool without REST requests', async () => {
+    const send = vi.fn(),
+      emitted = vi.fn(),
+      net = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    (service as any).socket = { readyState: 1, send };
+    service.on('blackboard-lesson', emitted);
+    try {
+      const handle = (service as any).handleServerMessage.bind(service);
+      for (const [id, title, request] of [
+        ['c', '3D Cylinder', 'Can you draw on a 3D surface? Cylinder diagram SVG.'],
+        ['t', 'Triangle', 'No, create SVG about a triangle.'],
+      ]) {
+        await handle(JSON.stringify({ serverContent: { inputTranscription: { text: request } } }));
+        await handle(
+          JSON.stringify({
+            toolCall: {
+              functionCalls: [
+                { id, name: 'teach_visual_blackboard', args: { title, design_request: request } },
+              ],
+            },
+          }),
+        );
+        // Separate requests are separate protocol turns, not separate tool calls.
+        await handle(JSON.stringify({ serverContent: { turnComplete: true } }));
+      }
+      expect(emitted).toHaveBeenCalledTimes(2);
+      expect(emitted.mock.calls[0]?.[0].svgMarkup).toContain('V = πr²h');
+      expect(emitted.mock.calls[1]?.[0].svgMarkup).toContain('½ × b × h');
+      expect(net).not.toHaveBeenCalled();
+    } finally {
+      net.mockRestore();
+    }
+  });
+
+  it('renders a typed SVG without an API key or socket', async () => {
+    const received = vi.fn();
+    const net = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    service.on('conversation-message', received);
+    try {
+      expect(service.sendText('Create a cylinder SVG')).toBe(true);
+      await vi.waitFor(() =>
+        expect(received.mock.calls.some((c) => c[0].svgMarkup?.includes('V = πr²h'))).toBe(true),
+      );
+      expect(net).not.toHaveBeenCalled();
+    } finally {
+      net.mockRestore();
+    }
+  });
+
+  it('does not execute repeated SVG tool requests for the same user utterance', async () => {
+    const emitted = vi.fn(),
+      send = vi.fn();
+    (service as any).socket = { readyState: 1, send };
+    service.on('blackboard-lesson', emitted);
+    const handle = (service as any).handleServerMessage.bind(service);
+    await handle(
+      JSON.stringify({ serverContent: { inputTranscription: { text: 'Draw a cylinder SVG' } } }),
+    );
+    for (const id of ['repeat1', 'repeat2'])
+      await handle(
+        JSON.stringify({
+          toolCall: {
+            functionCalls: [
+              {
+                id,
+                name: 'teach_visual_blackboard',
+                args: { title: 'Cylinder', design_request: 'Draw a cylinder SVG' },
+              },
+            ],
+          },
+        }),
+      );
+    expect(emitted).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(
+      JSON.parse(send.mock.calls[1]![0]).toolResponse.functionResponses[0].response.result
+        .deduplicated,
+    ).toBe(true);
+  });
+
+  it('does not announce success for malformed SVG returned by a tool', async () => {
+    vi.spyOn(service as any, 'createIllustration').mockResolvedValue(
+      '<svg><path d="broken"></svg>',
+    );
+    const send = vi.fn();
+    (service as any).socket = { readyState: 1, send };
+    const emitted = vi.fn();
+    service.on('blackboard-lesson', emitted);
+    await (service as any).handleServerMessage(
+      JSON.stringify({
+        toolCall: {
+          functionCalls: [
+            {
+              id: 'bad-svg',
+              name: 'teach_visual_blackboard',
+              args: {
+                title: 'Cylinder',
+                latex_formula: 'V=pi r^2 h',
+                svg_markup: '<svg><path d="broken"></svg>',
+                steps: [],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    expect(emitted).not.toHaveBeenCalled();
+    expect(
+      JSON.parse(send.mock.calls[0]![0]).toolResponse.functionResponses[0].response.result.success,
+    ).toBe(false);
+  });
+
   it('handles interactionStatus for extended thinking models', async () => {
     const handler = (service as any).handleServerMessage.bind(service);
 
@@ -378,6 +1372,9 @@ describe('GeminiLiveService', () => {
   });
 
   it('formats tool responses with id, name, and standard result', async () => {
+    vi.spyOn(service as any, 'createIllustration').mockResolvedValue(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="80" height="80"/></svg>',
+    );
     let sentPayload: any = null;
     (service as any).socket = {
       readyState: 1, // OPEN
@@ -474,6 +1471,15 @@ describe('GeminiLiveService', () => {
       }
     },
   );
+
+  it('does not count local text send as a provider acknowledgement', () => {
+    (service as any).socket = { readyState: 1, bufferedAmount: 0, send: vi.fn() };
+    (service as any).isSetupComplete = true;
+    expect(service.sendText('A test message')).toBe(true);
+    const health = (service as any).providerHealth.getSnapshot('gemini-live');
+    expect(health.deliveriesAcked).toBe(0);
+    expect(health.deliveriesSent).toBe(1);
+  });
 
   it('withholds realtime media until setup completes, then formats audio and video', async () => {
     const sent: any[] = [];
@@ -837,7 +1843,11 @@ describe('GeminiLiveService', () => {
     expect(responses[1].name).toBe('plan_autonomous_task');
     expect(responses[1].response.result.success).toBe(true);
     expect(responses[1].response.result.sessionId).toBe('fixture-session');
-    expect(run).toHaveBeenCalledWith('Open Notepad and type test summary', { autoApprove: false });
+    expect(run).toHaveBeenCalledWith('Open Notepad and type test summary', {
+      autoApprove: false,
+      mode: 'visual',
+      smoothPointer: true,
+    });
     run.mockRestore();
     expect(responses[2].name).toBe('get_desktop_state');
     expect(responses[2].response.result.cursor).toBeDefined();
@@ -1503,14 +2513,32 @@ describe('GeminiLiveService', () => {
 
     (service as any).sendSetup();
     const setup = sent[0].setup;
+    const instruction = setup.systemInstruction.parts
+      .map((p: { text: string }) => p.text)
+      .join(' ');
+    expect(instruction).toContain('English and Tamil only');
+    expect(instruction).toContain('You are IGRIS,');
+    expect(instruction).toContain('Indian English');
+    expect(instruction).toContain('ask the user to repeat');
+    expect(instruction).toContain('Do not include source lists or URLs');
+    expect(instruction).toContain('Tamil grammar within the same sentence');
+    expect(instruction).toContain('until the user explicitly changes');
+    expect(instruction).toContain('calculate pannunga');
+    expect(setup.generationConfig.speechConfig.languageCode).toBeUndefined();
+    expect(setup.inputAudioTranscription.languageCodes).toEqual(['ta-IN', 'en-IN']);
+    expect(
+      setup.tools[0].functionDeclarations.find(
+        (tool: { name: string }) => tool.name === 'web_search',
+      ).behavior,
+    ).toBe('BLOCKING');
     expect(setup.sessionResumption).toEqual({ handle: 'handle-abc' });
     expect(setup.contextWindowCompression).toEqual({ slidingWindow: {} });
     expect(setup.realtimeInputConfig.automaticActivityDetection).toEqual({
       disabled: false,
-      startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+      startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
       endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
       prefixPaddingMs: 200,
-      silenceDurationMs: 500,
+      silenceDurationMs: 1600,
     });
   });
 

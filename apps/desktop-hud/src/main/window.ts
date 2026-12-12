@@ -7,7 +7,14 @@ import {
   systemPreferences,
   type IpcMainEvent,
 } from 'electron';
+import os from 'node:os';
 import { ICON_PATH } from './runtime-paths.js';
+import {
+  CONSOLE_CORNER_RADIUS,
+  HUD_CORNER_RADIUS,
+  MIN_NATIVE_GLASS_BUILD,
+} from './glass-geometry.js';
+import { applyNativeGlass, clearNativeGlass, type NativeGlassStatus } from './native-glass.js';
 import { appendRendererLog } from './renderer-log.js';
 import { HUD_IPC, type GestureRequest, type ModeChangedPayload } from './hud-window-ipc.js';
 import type { HudDisplayMode } from './types.js';
@@ -17,6 +24,7 @@ import {
   anchorFor,
   clampRectIntoArea,
   consoleWindowLimits,
+  fullWindowLimits,
   inflateRect,
   intersectRect,
   isHudDisplayMode,
@@ -71,6 +79,7 @@ let mainWindow: BrowserWindow | null = null;
 let isPinnedAlwaysOnTop = true;
 let windowDismissed = false;
 let currentDisplayMode: HudDisplayMode = 'full';
+let floatingRestoreBounds: Rect | null = null;
 let state: WindowState = loadWindowStateSafe();
 const userPlacedModes = new Set<HudDisplayMode>();
 let shrinkTimer: NodeJS.Timeout | undefined;
@@ -78,6 +87,11 @@ let stopDisplayWatchers: (() => void) | null = null;
 let ipcRegistered = false;
 let startupGuardTimer: NodeJS.Timeout | undefined;
 let paintProbeTimer: NodeJS.Timeout | undefined;
+let startupFallbackTimer: NodeJS.Timeout | undefined;
+let blurTopmostTimer: NodeJS.Timeout | undefined;
+let rendererCrashTimestamps: number[] = [];
+const MAX_RENDERER_CRASH_RECOVERIES = 3;
+const RENDERER_CRASH_WINDOW_MS = 60_000;
 
 interface ActiveGesture {
   req: GestureRequest;
@@ -217,15 +231,11 @@ function applyBounds(win: BrowserWindow, rect: Rect): void {
   win.setBounds(r, false);
   const got = win.getBounds();
   if (got.width !== r.width || got.height !== r.height) win.setBounds(r, false);
+  applyGlass(win, currentDisplayMode);
 }
 
 /** Fade with cancellation token - prevents orphaned fades hiding the window. */
-function fadeTo(
-  win: BrowserWindow,
-  target: number,
-  ms: number,
-  done?: () => void,
-): void {
+function fadeTo(win: BrowserWindow, target: number, ms: number, done?: () => void): void {
   const token = ++fadeToken;
   const start = win.getOpacity();
   const t0 = Date.now();
@@ -249,11 +259,71 @@ function cancelFade(): void {
 }
 
 /** Always-on-top that survives focus changes / shell restarts / resume. */
+let pointerOperations = 0;
+export async function withChromePointerSurface<T>(run: () => Promise<T>): Promise<T> {
+  const win = mainWindow;
+  const yieldVisibleWindow = alive(win) && win.isVisible() && !win.isMinimized();
+  pointerOperations++;
+  try {
+    if (yieldVisibleWindow && alive(win)) win.hide();
+    return await run();
+  } finally {
+    pointerOperations--;
+    if (yieldVisibleWindow && alive(win) && win === mainWindow && !windowDismissed) {
+      win.showInactive();
+      assertTopmost();
+    }
+  }
+}
+
 function assertTopmost(): void {
   const win = mainWindow;
-  if (!alive(win) || !isPinnedAlwaysOnTop) return;
+  if (!alive(win) || !isPinnedAlwaysOnTop || pointerOperations > 0) return;
   win.setAlwaysOnTop(true, 'screen-saver'); // highest non-exclusive z-band on Windows
   win.moveTop(); // z-order only, does not steal focus
+}
+
+/** Windows 11 22H2+ provides the live composition blur used by the glass. */
+function supportsNativeGlass(): boolean {
+  if (process.platform !== 'win32') return false;
+  const build = Number(os.release().split('.')[2] ?? 0);
+  return Number.isFinite(build) && build >= MIN_NATIVE_GLASS_BUILD;
+}
+
+/** Corner radius of the visible surface for a mode; 0 leaves the window square. */
+function cornerRadiusFor(mode: HudDisplayMode): number {
+  if (mode === 'full') return HUD_CORNER_RADIUS;
+  if (mode === 'console') return CONSOLE_CORNER_RADIUS;
+  // orb / bar / advanced own their complete rectangular surface or are legacy
+  // collapse states; the renderer surface fills the window in those modes.
+  return 0;
+}
+
+let nativeGlass: NativeGlassStatus = { available: false, backdrop: false, clip: false };
+let nativeGlassActiveLogged = false;
+let nativeGlassUnavailableLogged = false;
+
+/** The rounded native compositor visual lives inside the Electron HWND.
+ * It follows native movement automatically; updates only need geometry changes.
+ */
+function applyGlass(win: BrowserWindow, mode: HudDisplayMode): void {
+  if (!alive(win) || process.platform !== 'win32') return;
+  const enabled = mode === 'full' && supportsNativeGlass();
+  let hwnd: bigint;
+  try {
+    hwnd = win.getNativeWindowHandle().readBigUInt64LE(0);
+  } catch {
+    return;
+  }
+  const next = applyNativeGlass({ hwnd, enabled, radius: cornerRadiusFor(mode) });
+  if (enabled && next.backdrop && !nativeGlassActiveLogged) {
+    nativeGlassActiveLogged = true;
+    logBoth('[Window] native glass active (same-HWND host backdrop, geometric clip)');
+  } else if (enabled && !next.backdrop && !nativeGlassUnavailableLogged) {
+    nativeGlassUnavailableLogged = true;
+    logBoth(`[Window] native glass unavailable: ${next.error ?? 'composition declined'}`);
+  }
+  nativeGlass = next;
 }
 
 /** Mirror [Window] log lines to stdout for visibility during debugging. */
@@ -291,7 +361,8 @@ function probeRendererPaint(win: BrowserWindow): void {
 
 function initialBounds(mode: HudDisplayMode): Rect {
   updateDpiScale();
-  const size = windowSizeFor(mode, state.consoleSize);
+  const size =
+    mode === 'full' ? windowSizeFor(mode, state.fullSize) : windowSizeFor(mode, state.consoleSize);
   const primary = screen.getPrimaryDisplay().workArea;
   const fallback: Rect = {
     x: scaleForDpi(primary.x + primary.width - size.width - 40 + SHADOW_INSET),
@@ -314,6 +385,7 @@ export function createMainWindow(preloadPath: string, htmlPath: string): Browser
   isPinnedAlwaysOnTop = state.pinned;
   windowDismissed = false;
   currentDisplayMode = resolveInitialDisplayMode(state.mode);
+  floatingRestoreBounds = null;
   userPlacedModes.clear();
   for (const k of Object.keys(state.positions)) {
     if (isHudDisplayMode(k)) userPlacedModes.add(k);
@@ -321,28 +393,31 @@ export function createMainWindow(preloadPath: string, htmlPath: string): Browser
 
   const b = initialBounds(currentDisplayMode);
 
+  const isFull = currentDisplayMode === 'full';
   const win = new BrowserWindow({
     ...b,
     minWidth: 1,
     minHeight: 1,
     show: true,
     frame: false,
+    // The page stays transparent; a geometrically clipped native visual
+    // supplies the live backdrop in the same HWND.
     transparent: true,
     backgroundColor: '#00000000',
     hasShadow: false,
-    roundedCorners: false,
+    roundedCorners: process.platform === 'win32' ? false : isFull,
     alwaysOnTop: isPinnedAlwaysOnTop,
     resizable: false,
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: false,
-    title: 'Gematron',
+    title: 'IGRIS',
     icon: ICON_PATH,
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       backgroundThrottling: false,
       spellcheck: false,
       // GPU acceleration for fast rendering.
@@ -351,6 +426,21 @@ export function createMainWindow(preloadPath: string, htmlPath: string): Browser
     },
   });
   mainWindow = win;
+  let nativeHandle = 0n;
+  if (process.platform === 'win32' && process.arch === 'x64') {
+    try {
+      nativeHandle = win.getNativeWindowHandle().readBigUInt64LE(0);
+    } catch {
+      /* Native handle unavailable: keep the transparent UI usable. */
+    }
+  }
+  // Chromium must create its surface before we install the bottom target.
+  win.webContents.on('did-finish-load', () => applyGlass(win, currentDisplayMode));
+  try {
+    win.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
+  } catch {
+    /* ignore on platforms without workspace API */
+  }
   assertTopmost();
 
   registerWindowIpc();
@@ -367,7 +457,7 @@ export function createMainWindow(preloadPath: string, htmlPath: string): Browser
       startupGuardTimer = undefined;
       return;
     }
-    if (!win.isVisible() || win.getOpacity() === 0) {
+    if (pointerOperations === 0 && (!win.isVisible() || win.getOpacity() === 0)) {
       presentWindow({ focus: false });
     }
     if (guardTicks >= maxGuardTicks) {
@@ -388,7 +478,8 @@ export function createMainWindow(preloadPath: string, htmlPath: string): Browser
   }, 2500);
 
   // If the renderer never reports ready (load failure), still surface the window.
-  setTimeout(() => {
+  startupFallbackTimer = setTimeout(() => {
+    startupFallbackTimer = undefined;
     appendRendererLog(
       `[Window] startup fallback (alive=${alive(win)}, dismissed=${windowDismissed}, visible=${alive(win) ? win.isVisible() : false})`,
     );
@@ -405,17 +496,40 @@ export function createMainWindow(preloadPath: string, htmlPath: string): Browser
   win.on('moved', () => {
     if (suppressMovedUntil > 0 && Date.now() < suppressMovedUntil) return;
     if (gesture) return;
+    if (floatingRestoreBounds) return;
+    // Crossing into a display with another DPI scale changes the physical
+    // region geometry, so refresh the glass before persisting the position.
+    applyGlass(win, currentDisplayMode);
     ensureWindowVisible(24);
     const nb = win.getBounds();
-    state = { ...state, positions: { ...state.positions, [currentDisplayMode]: { x: nb.x, y: nb.y } } };
+    state = {
+      ...state,
+      positions: { ...state.positions, [currentDisplayMode]: { x: nb.x, y: nb.y } },
+    };
     userPlacedModes.add(currentDisplayMode);
     persist();
   });
-  win.on('blur', () => setTimeout(assertTopmost, 150));
+  win.on('blur', () => {
+    assertTopmost();
+    if (blurTopmostTimer) clearTimeout(blurTopmostTimer);
+    blurTopmostTimer = setTimeout(() => {
+      blurTopmostTimer = undefined;
+      assertTopmost();
+    }, 150);
+  });
   const emitVisibility = (visible: boolean) => send(HUD_IPC.visibility, { visible });
-  win.on('show', () => emitVisibility(true));
-  win.on('restore', () => emitVisibility(true));
+  win.on('show', () => {
+    emitVisibility(true);
+    applyGlass(win, currentDisplayMode);
+    assertTopmost();
+  });
+  win.on('restore', () => {
+    emitVisibility(true);
+    applyGlass(win, currentDisplayMode);
+    assertTopmost();
+  });
   win.on('hide', () => emitVisibility(false));
+  win.on('resize', () => applyGlass(win, currentDisplayMode));
   win.on('minimize', () => emitVisibility(false));
 
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -434,7 +548,18 @@ export function createMainWindow(preloadPath: string, htmlPath: string): Browser
   win.webContents.on('render-process-gone', (_e, details) => {
     appendRendererLog(`[DesktopHUD] Render process gone: ${JSON.stringify(details)}`);
     console.error('[DesktopHUD] Render process gone:', details);
-    // Crash recovery: attempt to reload instead of dying.
+    const now = Date.now();
+    rendererCrashTimestamps = rendererCrashTimestamps.filter(
+      (t) => now - t < RENDERER_CRASH_WINDOW_MS,
+    );
+    rendererCrashTimestamps.push(now);
+    if (rendererCrashTimestamps.length > MAX_RENDERER_CRASH_RECOVERIES) {
+      appendRendererLog(
+        `[DesktopHUD] Bounded renderer recovery limit (${MAX_RENDERER_CRASH_RECOVERIES}) exceeded; halting reload loop.`,
+      );
+      return;
+    }
+    // Crash recovery: attempt to reload within bounded limit instead of looping infinitely.
     if (alive(win)) {
       setTimeout(() => {
         if (alive(win) && !win.isDestroyed()) {
@@ -446,12 +571,19 @@ export function createMainWindow(preloadPath: string, htmlPath: string): Browser
 
   win.on('closed', () => {
     logBoth('[Window] closed event');
+    if (nativeHandle) clearNativeGlass(nativeHandle);
     stopDisplayWatchers?.();
     stopDisplayWatchers = null;
     endGesture();
     if (shrinkTimer) clearTimeout(shrinkTimer);
     if (startupGuardTimer) clearInterval(startupGuardTimer);
     if (paintProbeTimer) clearTimeout(paintProbeTimer);
+    if (startupFallbackTimer) clearTimeout(startupFallbackTimer);
+    if (blurTopmostTimer) clearTimeout(blurTopmostTimer);
+    startupGuardTimer = undefined;
+    paintProbeTimer = undefined;
+    startupFallbackTimer = undefined;
+    blurTopmostTimer = undefined;
     flushWindowState();
     mainWindow = null;
   });
@@ -471,6 +603,7 @@ export function getMainWindow(): BrowserWindow | null {
 export function presentWindow(opts: { focus?: boolean } = {}): void {
   const win = mainWindow;
   if (!alive(win)) return;
+  if (pointerOperations > 0) return;
   logBoth(`[Window] present requested (visible=${win.isVisible()})`);
   windowDismissed = false;
   cancelFade(); // cancel any in-flight fade-out
@@ -505,9 +638,41 @@ export function hideWindow(): void {
    LEGACY CONTROLS
    ======================================================================== */
 
+export function isWindowMaximized(): boolean {
+  return !!floatingRestoreBounds || (alive(mainWindow) && mainWindow.isMaximized());
+}
+
 export function toggleMaximize(): boolean {
   const win = mainWindow;
-  if (!alive(win) || currentDisplayMode !== 'console') return false;
+  if (!alive(win)) return false;
+  if (currentDisplayMode === 'full') {
+    endGesture();
+    if (shrinkTimer) {
+      clearTimeout(shrinkTimer);
+      shrinkTimer = undefined;
+    }
+    suppressMovedUntil = Date.now() + 500;
+    if (floatingRestoreBounds) {
+      const previous = floatingRestoreBounds;
+      floatingRestoreBounds = null;
+      const target = roundRect(recoverRect(previous, allWorkAreas(), 0));
+      applyBounds(win, target);
+      send('window:maximized-changed', false);
+      return false;
+    }
+    const before = win.getBounds();
+    const area = screen.getDisplayMatching(before).workArea;
+    floatingRestoreBounds = before;
+    applyBounds(win, area);
+    if (!sameRect(win.getBounds(), area)) {
+      floatingRestoreBounds = null;
+      applyBounds(win, before);
+      return false;
+    }
+    send('window:maximized-changed', true);
+    return true;
+  }
+  if (currentDisplayMode !== 'console') return false;
   if (win.isMaximized()) {
     win.unmaximize();
     return false;
@@ -545,12 +710,23 @@ export function getDisplayMode(): HudDisplayMode {
 export function ensureWindowVisible(margin = 24): boolean {
   const win = mainWindow;
   if (!alive(win) || gesture) return false;
+  if (floatingRestoreBounds) {
+    const area = screen.getDisplayMatching(win.getBounds()).workArea;
+    if (sameRect(win.getBounds(), area)) return false;
+    suppressMovedUntil = Date.now() + 500;
+    applyBounds(win, area);
+    return true;
+  }
   const bounds = win.getBounds();
   const size =
     currentDisplayMode === 'console'
       ? { width: bounds.width, height: bounds.height }
-      : windowSizeFor(currentDisplayMode);
-  const next = roundRect(recoverRect({ x: bounds.x, y: bounds.y, ...size }, allWorkAreas(), margin));
+      : currentDisplayMode === 'full'
+        ? windowSizeFor('full', state.fullSize)
+        : windowSizeFor(currentDisplayMode);
+  const next = roundRect(
+    recoverRect({ x: bounds.x, y: bounds.y, ...size }, allWorkAreas(), margin),
+  );
   if (sameRect(next, bounds)) return false;
   suppressMovedUntil = Date.now() + 500; // suppress feedback loop for 500ms
   applyBounds(win, next);
@@ -575,6 +751,7 @@ export function getWindowDiagnostics(): Record<string, unknown> {
     paintedOnce,
     displayMode: currentDisplayMode,
     windowDismissed,
+    nativeGlass,
   };
 }
 
@@ -585,6 +762,8 @@ function watchDisplays(): () => void {
     t = setTimeout(() => {
       updateDpiScale();
       ensureWindowVisible(24);
+      const win = mainWindow;
+      if (alive(win)) applyGlass(win, currentDisplayMode);
       assertTopmost();
     }, 250);
   };
@@ -616,16 +795,21 @@ export function setDisplayMode(mode: HudDisplayMode): HudDisplayMode {
 
   endGesture();
   if (shrinkTimer) clearTimeout(shrinkTimer);
+  if (floatingRestoreBounds) toggleMaximize();
   if (win.isMaximized()) win.unmaximize();
 
   const from = currentDisplayMode;
   const bounds = win.getBounds();
-  if (from === 'console') state = { ...state, consoleSize: { width: bounds.width, height: bounds.height } };
+  if (from === 'console')
+    state = { ...state, consoleSize: { width: bounds.width, height: bounds.height } };
+  else if (from === 'full')
+    state = { ...state, fullSize: { width: bounds.width, height: bounds.height } };
   currentDisplayMode = mode;
 
   const workArea = screen.getDisplayMatching(bounds).workArea;
   const area = inflateRect(workArea, SHADOW_INSET);
-  const size = windowSizeFor(mode, state.consoleSize);
+  const size =
+    mode === 'full' ? windowSizeFor(mode, state.fullSize) : windowSizeFor(mode, state.consoleSize);
   const anchor = anchorFor(bounds, area);
 
   const saved = REMEMBER_PER_MODE && userPlacedModes.has(mode) ? state.positions[mode] : undefined;
@@ -654,6 +838,7 @@ export function setDisplayMode(mode: HudDisplayMode): HudDisplayMode {
     if (!alive(win)) return;
     suppressMovedUntil = Date.now() + 500;
     applyBounds(win, next);
+    applyGlass(win, mode);
     persist();
   }, delay);
 
@@ -680,7 +865,9 @@ function beginGesture(req: GestureRequest): void {
   const win = mainWindow;
   if (!alive(win)) return;
   endGesture();
-  if (req.kind === 'resize' && currentDisplayMode !== 'console') return;
+  if (floatingRestoreBounds) return;
+  if (req.kind === 'resize' && currentDisplayMode !== 'console' && currentDisplayMode !== 'full')
+    return;
   win.setIgnoreMouseEvents(false);
   const startBounds = win.getBounds();
   gesture = {
@@ -714,7 +901,7 @@ function tickGesture(): void {
     next = clampRectIntoArea(next, inflateRect(wa, SHADOW_INSET));
   } else {
     const wa = screen.getDisplayMatching(g.startBounds).workArea;
-    const { min, max } = consoleWindowLimits();
+    const { min, max } = currentDisplayMode === 'full' ? fullWindowLimits() : consoleWindowLimits();
     next = intersectRect(
       resizeRectByEdge(g.startBounds, g.req.edge, dx, dy, min, max),
       inflateRect(wa, SHADOW_INSET),
@@ -725,6 +912,8 @@ function tickGesture(): void {
   if (sameRect(next, g.last)) return;
   g.last = next;
   suppressMovedUntil = Date.now() + 500;
+  // Native compositor follows position changes without any material rebuild.
+  // The resize event updates the geometric clip only when dimensions change.
   win.setBounds(next, false);
 }
 
@@ -736,9 +925,16 @@ function endGesture(): void {
   const win = mainWindow;
   if (!alive(win)) return;
   const b = win.getBounds();
+  // The drag may have ended on a monitor with a different scale factor.
+  applyGlass(win, currentDisplayMode);
   if (g.req.kind === 'move') {
-    state = { ...state, positions: { ...state.positions, [currentDisplayMode]: { x: b.x, y: b.y } } };
+    state = {
+      ...state,
+      positions: { ...state.positions, [currentDisplayMode]: { x: b.x, y: b.y } },
+    };
     userPlacedModes.add(currentDisplayMode);
+  } else if (currentDisplayMode === 'full') {
+    state = { ...state, fullSize: { width: b.width, height: b.height } };
   } else {
     state = { ...state, consoleSize: { width: b.width, height: b.height } };
   }

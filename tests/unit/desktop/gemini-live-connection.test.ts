@@ -197,6 +197,185 @@ describe('GeminiLiveService connection lifecycle', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
+  it('streams admitted bilingual previews, replaces revisions and isolates late caption frames', async () => {
+    const socket = await connectSocket();
+    socket.open();
+    socket.receive({ setupComplete: {} });
+    const internal = service as any;
+    internal.streamCaptions = true;
+    internal.beginQuestion('voice');
+    internal.appendCaptionAudio(Buffer.alloc(2000));
+    const caption = sockets[1]!;
+    expect(caption).toBeDefined();
+    caption.open();
+    expect(sent(caption)[0].setup.inputAudioTranscription.languageCodes).toEqual(['ta-IN']);
+    caption.receive({ setupComplete: {} });
+    expect(sent(caption)[1].realtimeInput.audio.data).toBeTruthy();
+    const update = (text: string) =>
+      caption.receive({ serverContent: { interimInputTranscription: { text } } });
+    const users = () => service.getConversationSnapshot().filter((m) => m.kind === 'user');
+    update('எப்');
+    expect(users()[0]?.text).toBe('எப்');
+    update('எப்ப இருந்து');
+    expect(users()[0]?.text).toBe('எப்ப இருந்து');
+    expect(internal.conversationStore.providerHistory()).toEqual([]);
+    caption.receive({ serverContent: { inputTranscription: { text: 'எப்ப இருந்து' } } });
+    update(' diplomatic relations?');
+    socket.receive({ serverContent: { inputTranscription: { text: 'कब से' } } });
+    socket.receive({
+      serverContent: { outputTranscription: { text: 'In 1950.' }, turnComplete: true },
+    });
+    update('stale');
+    expect(users().map((m) => m.text)).toEqual(['எப்ப இருந்து diplomatic relations?']);
+    expect(internal.conversationStore.providerHistory()[0].parts[0].text).toEqual(users()[0]?.text);
+    expect(caption.close).toHaveBeenCalled();
+    expect(socket.close).not.toHaveBeenCalled();
+  });
+
+  it('keeps the main transcript after caption failure, without duplicating preview text', async () => {
+    const socket = await connectSocket();
+    socket.open();
+    socket.receive({ setupComplete: {} });
+    const internal = service as any;
+    internal.streamCaptions = true;
+    internal.beginQuestion('voice');
+    sockets[1]!.serverClose(1011);
+    socket.receive({ serverContent: { interimInputTranscription: { text: 'India and Green' } } });
+    expect(service.getConversationSnapshot()[0]?.text).toBe('India and Green');
+    socket.receive({ serverContent: { inputTranscription: { text: 'India and Greece' } } });
+    expect(service.getConversationSnapshot().map((m) => m.text)).toEqual(['India and Greece']);
+  });
+
+  it('never replaces a full agent caption with an abandoned one-word preview', async () => {
+    const socket = await connectSocket();
+    socket.open();
+    socket.receive({ setupComplete: {} });
+    const internal = service as any;
+    internal.streamCaptions = true;
+    internal.beginQuestion('voice');
+    sockets[1]!.open();
+    sockets[1]!.receive({ setupComplete: {} });
+    sockets[1]!.receive({ serverContent: { interimInputTranscription: { text: 'இந்தியா' } } });
+    sockets[1]!.serverClose(1011);
+    socket.receive({
+      serverContent: { inputTranscription: { text: 'India and Greece diplomatic relations' } },
+    });
+    expect(service.getConversationSnapshot()[0]?.text).toBe(
+      'India and Greece diplomatic relations',
+    );
+  });
+
+  it('recovers a stalled admitted utterance without resending content or authorizing actions', async () => {
+    const socket = await connectSocket();
+    socket.open();
+    socket.receive({ setupComplete: {} });
+    const internal = service as any;
+    internal.beginQuestion('voice');
+    socket.receive({ serverContent: { interimInputTranscription: { text: 'தமிழ்' } } });
+    for (let i = 0; i < 300; i++) internal.checkVoiceEndpoint(1000);
+    expect(sent(socket).filter((m) => m.realtimeInput?.audioStreamEnd)).toHaveLength(1);
+    expect(sent(socket).some((m) => m.realtimeInput?.text)).toBe(false);
+    expect(internal.activeQuestion).toBeNull();
+    expect(service.getConversationSnapshot()[0]?.captionState).not.toBe('pending');
+    expect(service.currentStatus).toBe('listening');
+  });
+
+  it('preserves a full mixed-script question when the final service response only romanizes it', async () => {
+    const socket = await connectSocket();
+    socket.open();
+    socket.receive({ setupComplete: {} });
+    const internal = service as any;
+    internal.streamCaptions = true;
+    internal.beginQuestion('voice');
+    const captions = sockets[1]!;
+    captions.open();
+    captions.receive({ setupComplete: {} });
+    const original = 'எப்ப இருந்து diplomatic relationship வச்சிருக்காங்க?';
+    const roman = 'eppa irunthu diplomatic relationship vachirukkanga?';
+    captions.receive({ serverContent: { interimInputTranscription: { text: original } } });
+    captions.receive({ serverContent: { inputTranscription: { text: roman } } });
+    socket.receive({ serverContent: { inputTranscription: { text: roman } } });
+    expect(service.getConversationSnapshot()[0]?.text).toBe(original);
+  });
+
+  it('stops a pending caption cleanly and keeps unconfirmed text out of restored history', async () => {
+    const socket = await connectSocket();
+    socket.open();
+    socket.receive({ setupComplete: {} });
+    const internal = service as any;
+    internal.beginQuestion('voice');
+    socket.receive({ serverContent: { interimInputTranscription: { text: 'First words' } } });
+    service.disconnect();
+    expect(service.getConversationSnapshot()[0]?.captionState).toBe('unavailable');
+    expect(internal.conversationStore.providerHistory()).toEqual([]);
+  });
+
+  it('retains Tamil vowel signs and code-switched technical terms in authoritative captions', async () => {
+    const socket = await connectSocket();
+    socket.open();
+    socket.receive({ setupComplete: {} });
+    for (const text of ['தம', 'ிழ்', ' மற்றும் Chrome-ல்', ' PDF திறக்கவும்']) {
+      socket.receive({ serverContent: { inputTranscription: { text } } });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      service
+        .getConversationSnapshot()
+        .filter((m) => m.kind === 'user')
+        .map((m) => m.text),
+    ).toEqual(['தமிழ் மற்றும் Chrome-ல் PDF திறக்கவும்']);
+    socket.receive({ serverContent: { turnComplete: true } });
+    socket.receive({ serverContent: { inputTranscription: { text: 'Now explain percentage' } } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      service
+        .getConversationSnapshot()
+        .filter((m) => m.kind === 'user')
+        .at(-1)?.text,
+    ).toBe('Now explain percentage');
+  });
+
+  it('keeps the same transcript identity across tool activity', async () => {
+    const socket = await connectSocket();
+    socket.open();
+    socket.receive({ setupComplete: {} });
+    const messages: Array<{ id: string; kind: string; text?: string }> = [];
+    service.on('conversation-message', (message) => messages.push(message));
+    socket.receive({
+      serverContent: {
+        inputTranscription: { text: 'Find a' },
+        outputTranscription: { text: 'I will' },
+      },
+    });
+    socket.receive({
+      toolCall: { functionCalls: [{ id: 'fixture-call', name: 'unknown_fixture_tool', args: {} }] },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent(socket).some((payload) => payload.toolResponse)).toBe(true);
+    socket.receive({
+      serverContent: {
+        inputTranscription: { text: ' result' },
+        outputTranscription: { text: ' check' },
+      },
+    });
+    expect(
+      new Set(
+        messages.filter((message) => message.kind === 'assistant').map((message) => message.id),
+      ).size,
+    ).toBe(1);
+    expect(
+      new Set(messages.filter((message) => message.kind === 'user').map((message) => message.id))
+        .size,
+    ).toBe(1);
+    socket.receive({ serverContent: { turnComplete: true } });
+    socket.receive({ serverContent: { outputTranscription: { text: 'Next turn' } } });
+    expect(
+      new Set(
+        messages.filter((message) => message.kind === 'assistant').map((message) => message.id),
+      ).size,
+    ).toBe(2);
+  });
+
   it('declares the HUD web_search tool so live questions stay in the app', async () => {
     const socket = await connectSocket();
     socket.open();
@@ -425,6 +604,41 @@ describe('GeminiLiveService connection lifecycle', () => {
       expect(errors).not.toHaveBeenCalled();
     },
   );
+
+  it('never overlaps captures and drops a frame after streaming has been stopped', async () => {
+    const socket = await connectSocket();
+    socket.open();
+    socket.receive({ setupComplete: {} });
+    const frame = {
+      data: 'fixture-frame',
+      mimeType: 'image/jpeg' as const,
+      width: 1024,
+      height: 576,
+      timestamp: Date.now(),
+    };
+    let finish!: (value: typeof frame) => void;
+    const pending = new Promise<typeof frame>((resolve) => {
+      finish = resolve;
+    });
+    const capture = vi
+      .spyOn(ComputerVisionService.prototype, 'captureScreen')
+      .mockReturnValue(pending);
+    const sendFrame = vi.spyOn(service, 'sendImageFrame').mockImplementation(() => {});
+    service.startScreenStream(100);
+    await vi.advanceTimersByTimeAsync(350);
+    expect(capture).toHaveBeenCalledTimes(1);
+    service.stopScreenStream();
+    service.startScreenStream(100);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(capture).toHaveBeenCalledTimes(1);
+    finish(frame);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sendFrame).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(sendFrame).toHaveBeenCalledTimes(1);
+    service.stopScreenStream();
+  });
 
   it('does not duplicate a socket or extend its deadline when connect repeats while CONNECTING', async () => {
     const socket = await connectSocket();

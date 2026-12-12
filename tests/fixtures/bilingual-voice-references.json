@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "description": "Read aloud at normal conversational pace. Reference text is not provider output. Tanglish primary references use Tamil script for Tamil words, English script for English terms. Verbatim scoring is script-sensitive. Use a human review for valid Romanized variants; never automatically transliterate away errors.",
+  "cases": [
+    {
+      "id": "en01",
+      "language": "english",
+      "reference": "Explain the difference between simple interest and compound interest.",
+      "criticalTerms": ["simple interest", "compound interest"]
+    },
+    {
+      "id": "en02",
+      "language": "english",
+      "reference": "Calculate 18 percent of 250.",
+      "criticalTerms": ["18", "250"]
+    },
+    {
+      "id": "en03",
+      "language": "english",
+      "reference": "Show a cylinder with radius 7 and height 12.",
+      "criticalTerms": ["cylinder", "7", "12"]
+    },
+    {
+      "id": "en04",
+      "language": "english",
+      "reference": "Open Chrome but do not close any tabs.",
+      "criticalTerms": ["Chrome", "do not close"]
+    },
+    {
+      "id": "en05",
+      "language": "english",
+      "reference": "What is the difference between a PDF and an SVG?",
+      "criticalTerms": ["PDF", "SVG"]
+    },
+    {
+      "id": "en06",
+      "language": "english",
+      "reference": "Wait, I meant the square root of 144, not 14.",
+      "criticalTerms": ["square root", "144", "not 14"]
+    },
+    {
+      "id": "ta01",
+      "language": "tamil",
+      "reference": "இந்தக் கேள்வியை எளிமையாக விளக்குங்கள்.",
+      "criticalTerms": ["கேள்வியை", "எளிமையாக"]
+    },
+    {
+      "id": "ta02",
+      "language": "tamil",
+      "reference": "இரண்டு எண்களின் விகிதத்தைக் கணக்கிடுங்கள்.",
+      "criticalTerms": ["விகிதத்தைக்", "கணக்கிடுங்கள்"]
+    },
+    {
+      "id": "ta03",
+      "language": "tamil",
+      "reference": "முதலில் சூத்திரத்தைச் சொல்லுங்கள் பிறகு உதாரணம் கொடுங்கள்.",
+      "criticalTerms": ["சூத்திரத்தைச்", "உதாரணம்"]
+    },
+    {
+      "id": "ta04",
+      "language": "tamil",
+      "reference": "இதைத் திறக்க வேண்டாம் இன்னொரு கேள்வியைப் பார்க்கலாம்.",
+      "criticalTerms": ["வேண்டாம்", "இன்னொரு"]
+    },
+    {
+      "id": "ta05",
+      "language": "tamil",
+      "reference": "ஒரு வட்டத்தின் ஆரத்திற்கும் விட்டத்திற்கும் என்ன தொடர்பு?",
+      "criticalTerms": ["ஆரத்திற்கும்", "விட்டத்திற்கும்"]
+    },
+    {
+      "id": "ta06",
+      "language": "tamil",
+      "reference": "நான் சொன்னதை மீண்டும் ஒருமுறை சொல்லுங்கள்.",
+      "criticalTerms": ["மீண்டும்", "ஒருமுறை"]
+    },
+    {
+      "id": "mix01",
+      "language": "tanglish",
+      "reference": "இந்த question-ல percentage எப்படி calculate பண்ணணும்?",
+      "criticalTerms": ["question", "percentage", "calculate"]
+    },
+    {
+      "id": "mix02",
+      "language": "tanglish",
+      "reference": "Chrome-ல PDF open பண்ணுங்க, tab close பண்ணாதீங்க.",
+      "criticalTerms": ["Chrome", "PDF", "tab", "close", "பண்ணாதீங்க"]
+    },
+    {
+      "id": "mix03",
+      "language": "tanglish",
+      "reference": "Cylinder-oda radius 7, height 12, SVG diagram காட்டுங்க.",
+      "criticalTerms": ["Cylinder", "radius", "7", "height", "12", "SVG"]
+    },
+    {
+      "id": "mix04",
+      "language": "tanglish",
+      "reference": "இந்த formula-ல sin square theta plus cos square theta equal to 1.",
+      "criticalTerms": ["sin square theta", "cos square theta", "1"]
+    },
+    {
+      "id": "mix05",
+      "language": "tanglish",
+      "reference": "Excel sheet-ல total மட்டும் calculate பண்ணுங்க.",
+      "criticalTerms": ["Excel", "total", "calculate"]
+    },
+    {
+      "id": "mix06",
+      "language": "tanglish",
+      "reference": "Wait, answer 36 இல்லை, 63 தான் correct.",
+      "criticalTerms": ["36", "இல்லை", "63"]
+    }
+  ]
+}

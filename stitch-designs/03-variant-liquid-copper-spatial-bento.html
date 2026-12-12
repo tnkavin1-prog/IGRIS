@@ -1,0 +1,739 @@
+<!doctype html>
+
+<html class="dark" lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Gematron — Liquid Copper Spatial Bento</title>
+    <link href="https://fonts.googleapis.com" rel="preconnect" />
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Outfit:wght@300;400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;1,400;1,600;1,700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'on-secondary': '#462a06',
+              'on-tertiary-container': '#6d2909',
+              'tertiary-fixed-dim': '#ffb599',
+              'on-primary-fixed-variant': '#713700',
+              'on-primary-container': '#643000',
+              'secondary-fixed-dim': '#ecbe8e',
+              'inverse-on-surface': '#352f2b',
+              'on-tertiary-fixed-variant': '#783111',
+              'on-surface-variant': '#d8c2b5',
+              'inverse-primary': '#8e4e17',
+              'on-secondary-fixed': '#2c1700',
+              'inverse-surface': '#ebe0da',
+              'on-secondary-fixed-variant': '#60401b',
+              error: '#ffb4ab',
+              'primary-fixed': '#ffdcc5',
+              'error-container': '#93000a',
+              'on-error': '#690005',
+              'surface-container-low': '#201b17',
+              'primary-fixed-dim': '#ffb783',
+              'on-secondary-container': '#daad7e',
+              'surface-container-lowest': '#120d0a',
+              'on-primary-fixed': '#301400',
+              'surface-container-high': '#2e2925',
+              surface: '#17130f',
+              'on-primary': '#4f2500',
+              'secondary-fixed': '#ffdcbb',
+              'surface-tint': '#ffb783',
+              'secondary-container': '#60401b',
+              'on-tertiary-fixed': '#370e00',
+              'surface-bright': '#3e3833',
+              'tertiary-fixed': '#ffdbce',
+              'on-tertiary': '#5a1c00',
+              'tertiary-container': '#f39069',
+              'surface-container': '#241f1b',
+              'on-background': '#ebe0da',
+              'surface-dim': '#17130f',
+              background: '#17130f',
+              tertiary: '#ffb599',
+              outline: '#a08d81',
+              'on-error-container': '#ffdad6',
+              'primary-container': '#e8975a',
+              'on-surface': '#ebe0da',
+              secondary: '#ecbe8e',
+              'surface-container-highest': '#39342f',
+              'surface-variant': '#39342f',
+              primary: '#ffb783',
+              'outline-variant': '#53443a',
+            },
+            borderRadius: {
+              DEFAULT: '0.25rem',
+              lg: '0.5rem',
+              xl: '0.75rem',
+              full: '9999px',
+            },
+            spacing: {},
+            fontFamily: {
+              headline: ['Playfair Display'],
+              display: ['Playfair Display'],
+              body: ['Outfit'],
+              label: ['JetBrains Mono'],
+            },
+            fontSize: {},
+          },
+        },
+      };
+    </script>
+    <style>
+      .material-symbols-outlined {
+        font-variation-settings:
+          'FILL' 0,
+          'wght' 300,
+          'GRAD' 0,
+          'opsz' 20;
+        user-select: none;
+      }
+
+      @keyframes orb-breathe {
+        0%,
+        100% {
+          transform: scale(1);
+          filter: brightness(1);
+        }
+        50% {
+          transform: scale(1.03);
+          filter: brightness(1.08);
+        }
+      }
+
+      @keyframes orbit-spin {
+        from {
+          transform: rotate(0deg);
+        }
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes orbit-spin-reverse {
+        from {
+          transform: rotate(360deg);
+        }
+        to {
+          transform: rotate(0deg);
+        }
+      }
+
+      @keyframes eq-bar {
+        0%,
+        100% {
+          height: 22%;
+          opacity: 0.45;
+        }
+        50% {
+          height: 85%;
+          opacity: 0.95;
+        }
+      }
+
+      .orb-3d {
+        background: radial-gradient(
+          circle at 30% 26%,
+          #ffcf9e 0%,
+          #e8975a 36%,
+          #8e4e17 74%,
+          #301400 100%
+        );
+        box-shadow:
+          inset 0 2px 8px rgba(255, 207, 158, 0.85),
+          inset 0 -8px 14px rgba(48, 20, 0, 0.85),
+          0 0 32px rgba(232, 151, 90, 0.4),
+          0 10px 24px rgba(13, 9, 6, 0.75);
+      }
+
+      .orb-3d-small {
+        background: radial-gradient(
+          circle at 30% 25%,
+          #ffcf9e 0%,
+          #e8975a 42%,
+          #713700 85%,
+          #2c1700 100%
+        );
+        box-shadow:
+          inset 0 1px 3px rgba(255, 207, 158, 0.8),
+          0 0 14px rgba(232, 151, 90, 0.35);
+      }
+
+      .glass-specular-top {
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(255, 207, 158, 0.38) 50%,
+          transparent 100%
+        );
+      }
+
+      .hud-window-shadow {
+        box-shadow:
+          0 32px 80px -12px rgba(0, 0, 0, 0.85),
+          0 0 0 1px rgba(232, 151, 90, 0.22),
+          inset 0 1px 0 rgba(255, 207, 158, 0.28);
+      }
+
+      .bento-tile {
+        box-shadow:
+          0 10px 26px -6px rgba(0, 0, 0, 0.55),
+          inset 0 1px 0 rgba(255, 207, 158, 0.14);
+      }
+
+      .animate-orb {
+        animation: orb-breathe 4.5s ease-in-out infinite;
+      }
+
+      .animate-orbit {
+        animation: orbit-spin 16s linear infinite;
+      }
+
+      .animate-orbit-reverse {
+        animation: orbit-spin-reverse 22s linear infinite;
+      }
+
+      .listening .eq-bar-item {
+        animation: eq-bar 0.8s ease-in-out infinite;
+      }
+
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-surface-container-lowest text-on-surface font-body min-h-screen w-full flex items-center justify-center overflow-hidden relative selection:bg-primary/30 selection:text-primary-fixed"
+  >
+    <!-- Ambient Desktop Backdrop -->
+    <div class="fixed inset-0 pointer-events-none overflow-hidden">
+      <div
+        class="absolute -top-32 -left-24 w-[520px] h-[520px] rounded-full bg-primary-container/15 blur-[130px]"
+      ></div>
+      <div
+        class="absolute -bottom-40 -right-24 w-[580px] h-[580px] rounded-full bg-primary/10 blur-[150px]"
+      ></div>
+      <div
+        class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[480px] h-[640px] rounded-full bg-primary-container/10 blur-[110px]"
+      ></div>
+    </div>
+    <!-- Floating HUD Window: 440px x 680px -->
+    <main
+      class="relative w-[440px] h-[680px] rounded-[28px] bg-surface-container-low/75 backdrop-blur-2xl hud-window-shadow flex flex-col overflow-hidden"
+      id="gematron-hud"
+    >
+      <!-- Top Specular Edge Highlight -->
+      <div
+        class="absolute top-0 left-6 right-6 h-[1px] glass-specular-top pointer-events-none z-30"
+      ></div>
+      <!-- TopNavBar -->
+      <header
+        class="bg-surface-container-low/80 dark:bg-surface-container-low/80 backdrop-blur-2xl text-on-surface dark:text-on-surface rounded-t-xl border-b border-outline-variant/30 dark:border-outline-variant/30 shadow-lg flex flex-col z-20"
+      >
+        <div class="flex justify-between items-center w-full px-4 py-3">
+          <!-- Left Brand Anchor -->
+          <div class="flex items-center gap-2.5">
+            <div
+              class="w-10 h-10 rounded-full orb-3d-small flex items-center justify-center shrink-0 relative"
+            >
+              <div
+                class="w-2 h-2 rounded-full bg-primary-fixed/80 blur-[1px] absolute top-2 left-2.5"
+              ></div>
+            </div>
+            <div class="flex flex-col">
+              <span
+                class="font-headline italic text-xl text-on-surface dark:text-on-surface leading-none tracking-tight"
+                >Gematron</span
+              >
+              <div class="flex items-center gap-1.5 mt-1">
+                <span
+                  class="w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_6px_rgba(232,151,90,0.9)]"
+                ></span>
+                <span
+                  class="font-label text-[9px] tracking-[0.14em] text-on-surface-variant uppercase"
+                  id="hud-status-text"
+                  >IDLE</span
+                >
+              </div>
+            </div>
+          </div>
+          <!-- Right 6 Compact Frosted Icon Actions -->
+          <div class="flex items-center gap-1">
+            <button
+              aria-label="Voice Input"
+              class="w-7 h-7 rounded-lg bg-surface-container-high/50 border border-outline-variant/25 flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="mic"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">mic</span>
+            </button>
+            <button
+              aria-label="Audio Spectrum"
+              class="w-7 h-7 rounded-lg bg-surface-container-high/50 border border-outline-variant/25 flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="graphic_eq"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">graphic_eq</span>
+            </button>
+            <button
+              aria-label="Tune Parameters"
+              class="w-7 h-7 rounded-lg bg-surface-container-high/50 border border-outline-variant/25 flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="tune"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">tune</span>
+            </button>
+            <button
+              aria-label="Pin Window"
+              class="w-7 h-7 rounded-lg bg-primary-container/20 border border-primary/40 flex items-center justify-center text-primary dark:text-primary shadow-[0_0_12px_rgba(232,151,90,0.28)] active:scale-95 transition-all duration-200"
+              data-icon="push_pin"
+              data-weight="fill"
+              type="button"
+            >
+              <span
+                class="material-symbols-outlined text-[15px]"
+                style="font-variation-settings: 'FILL' 1"
+                >push_pin</span
+              >
+            </button>
+            <button
+              aria-label="Minimize"
+              class="w-7 h-7 rounded-lg bg-surface-container-high/50 border border-outline-variant/25 flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              data-icon="minimize"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">minimize</span>
+            </button>
+            <button
+              aria-label="Close"
+              class="w-7 h-7 rounded-lg bg-surface-container-high/50 border border-outline-variant/25 flex items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-error-container/50 hover:text-error active:scale-95 transition-all duration-200"
+              data-icon="close"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">close</span>
+            </button>
+          </div>
+        </div>
+        <!-- Model Selector Pill -->
+        <div class="px-4 pb-2.5">
+          <button
+            class="w-full px-3 py-1.5 rounded-full bg-surface-container-lowest/70 border border-outline-variant/30 flex items-center justify-between hover:border-primary/40 transition-colors group"
+            type="button"
+          >
+            <div class="flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+              <span class="font-label text-[11px] text-on-surface tracking-wide"
+                >gemini-3.8-live</span
+              >
+              <span
+                class="px-1.5 py-0.5 rounded bg-primary-container/20 border border-primary/30 font-label text-[8px] tracking-widest text-primary uppercase"
+                >AGENT</span
+              >
+            </div>
+            <span
+              class="text-on-surface-variant group-hover:text-primary transition-colors flex items-center"
+              data-icon="expand_more"
+            >
+              <span class="material-symbols-outlined text-[16px]">expand_more</span>
+            </span>
+          </button>
+        </div>
+      </header>
+      <!-- Main Body: SideNavBar + Spatial Bento Canvas -->
+      <div class="flex flex-1 min-h-0 relative">
+        <!-- SideNavBar (56px) -->
+        <aside
+          class="bg-surface-container-lowest/70 dark:bg-surface-container-lowest/70 backdrop-blur-2xl font-body text-on-surface dark:text-on-surface rounded-bl-xl border-r border-outline-variant/30 dark:border-outline-variant/30 shadow-md flex flex-col items-center justify-between w-14 py-4 h-full shrink-0 z-10"
+        >
+          <nav
+            aria-label="Primary Navigation"
+            class="flex flex-col items-center gap-2.5 w-full px-1.5"
+          >
+            <button
+              class="w-full py-2 rounded-xl bg-primary-container/20 border border-primary/35 shadow-[0_0_14px_rgba(232,151,90,0.2)] flex flex-col items-center gap-0.5 text-primary dark:text-primary font-bold active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="chat_bubble" data-weight="fill">
+                <span
+                  class="material-symbols-outlined text-[18px]"
+                  style="font-variation-settings: 'FILL' 1"
+                  >chat_bubble</span
+                >
+              </span>
+              <span class="text-[9px] tracking-tight">Chat</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="mic">
+                <span class="material-symbols-outlined text-[18px]">mic</span>
+              </span>
+              <span class="text-[9px] tracking-tight">Voice</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="terminal">
+                <span class="material-symbols-outlined text-[18px]">terminal</span>
+              </span>
+              <span class="text-[9px] tracking-tight">Code</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="folder_open">
+                <span class="material-symbols-outlined text-[18px]">folder_open</span>
+              </span>
+              <span class="text-[9px] tracking-tight">Files</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="history">
+                <span class="material-symbols-outlined text-[18px]">history</span>
+              </span>
+              <span class="text-[9px] tracking-tight">History</span>
+            </button>
+          </nav>
+          <!-- Footer Settings -->
+          <div class="w-full px-1.5">
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="settings">
+                <span class="material-symbols-outlined text-[18px]">settings</span>
+              </span>
+              <span class="text-[9px] tracking-tight">Settings</span>
+            </button>
+          </div>
+        </aside>
+        <!-- Main Spatial Bento Workspace -->
+        <section class="flex-1 flex flex-col min-w-0 p-3 gap-2.5 overflow-y-auto no-scrollbar">
+          <!-- Top Bento Row: Dedicated Copper Core Orb Tile + Command & Spectrum Tile -->
+          <div class="grid grid-cols-12 gap-2.5 shrink-0">
+            <!-- Left Bento Tile: Luminous Volumetric Copper Core Orb -->
+            <div
+              class="col-span-5 relative rounded-2xl bg-surface-container/75 backdrop-blur-xl border border-primary/30 bento-tile p-3 flex flex-col items-center justify-center overflow-hidden"
+            >
+              <div
+                class="absolute top-0 left-3 right-3 h-[1px] glass-specular-top pointer-events-none"
+              ></div>
+              <div
+                class="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(232,151,90,0.14),transparent_70%)] pointer-events-none"
+              ></div>
+              <button
+                aria-label="Activate Voice Interface"
+                class="relative w-[74px] h-[74px] shrink-0 flex items-center justify-center group focus:outline-none z-10"
+                id="hero-orb-btn"
+                type="button"
+              >
+                <div
+                  class="absolute inset-0 rounded-full border border-primary/30 animate-orbit"
+                ></div>
+                <div
+                  class="absolute inset-1.5 rounded-full border border-dashed border-primary-fixed/25 animate-orbit-reverse"
+                ></div>
+                <div
+                  class="w-14 h-14 rounded-full orb-3d animate-orb flex items-center justify-center group-hover:scale-105 group-active:scale-95 transition-transform"
+                >
+                  <span class="text-on-primary-fixed flex items-center" data-icon="mic">
+                    <span class="material-symbols-outlined text-[22px]">mic</span>
+                  </span>
+                </div>
+              </button>
+              <span
+                class="font-label text-[8px] tracking-[0.14em] text-primary uppercase mt-2 z-10"
+                id="deck-eyebrow"
+                >VOICE / IDLE</span
+              >
+            </div>
+            <!-- Right Bento Tile: Command Deck & Audio Visualizer -->
+            <div
+              class="col-span-7 relative rounded-2xl bg-surface-container/70 backdrop-blur-xl border border-outline-variant/30 bento-tile p-3 flex flex-col justify-between overflow-hidden"
+              id="voice-deck"
+            >
+              <div
+                class="absolute top-0 left-4 right-4 h-[1px] glass-specular-top pointer-events-none"
+              ></div>
+              <div>
+                <div class="flex items-center justify-between gap-1 mb-1">
+                  <span
+                    class="px-1.5 py-0.5 rounded-full bg-surface-container-lowest/70 border border-outline-variant/25 text-[9px] text-on-surface-variant font-medium"
+                    >Vision on demand</span
+                  >
+                  <span
+                    class="px-1.5 py-0.5 rounded-full bg-surface-container-lowest/70 border border-primary/25 text-[9px] text-primary font-medium"
+                    >Ask first</span
+                  >
+                </div>
+                <h1
+                  class="text-[15px] font-semibold text-on-surface tracking-tight leading-snug mt-1"
+                >
+                  At your command.
+                </h1>
+                <p class="text-[10.5px] text-on-surface-variant leading-tight mt-0.5">
+                  Tap the orb to speak, or type below.
+                </p>
+              </div>
+              <!-- 12-Bar Minimal Audio Visualizer -->
+              <div
+                aria-hidden="true"
+                class="flex items-center justify-between gap-[3px] h-7 px-1.5 mt-2 rounded-lg bg-surface-container-lowest/55 border border-outline-variant/20"
+                id="audio-visualizer"
+              >
+                <span class="eq-bar-item w-[2px] h-2 rounded-full bg-primary/40"></span>
+                <span
+                  class="eq-bar-item w-[2px] h-3 rounded-full bg-primary/50"
+                  style="animation-delay: 0.1s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-4 rounded-full bg-primary/65"
+                  style="animation-delay: 0.2s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-2.5 rounded-full bg-primary/45"
+                  style="animation-delay: 0.3s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-5 rounded-full bg-primary/80"
+                  style="animation-delay: 0.15s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-3.5 rounded-full bg-primary/55"
+                  style="animation-delay: 0.25s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-5.5 rounded-full bg-primary/90"
+                  style="animation-delay: 0.05s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-4 rounded-full bg-primary/60"
+                  style="animation-delay: 0.35s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-4.5 rounded-full bg-primary/75"
+                  style="animation-delay: 0.18s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-2.5 rounded-full bg-primary/50"
+                  style="animation-delay: 0.28s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-3.5 rounded-full bg-primary/60"
+                  style="animation-delay: 0.12s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-2 rounded-full bg-primary/40"
+                  style="animation-delay: 0.22s"
+                ></span>
+              </div>
+            </div>
+          </div>
+          <!-- Recessed Glass Telemetry Strip -->
+          <div
+            class="rounded-xl bg-surface-container-lowest/80 border border-outline-variant/25 px-3 py-1.5 shadow-inner flex items-center justify-between shrink-0"
+          >
+            <div class="flex items-center gap-2">
+              <span class="font-label text-[9px] text-on-surface-variant tracking-tight"
+                >CPU <span class="text-primary">12%</span></span
+              >
+              <span class="text-outline-variant/60 text-[9px]">·</span>
+              <span class="font-label text-[9px] text-on-surface-variant tracking-tight"
+                >RAM <span class="text-primary">44%</span></span
+              >
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="font-label text-[9px] text-outline tracking-tight"
+                >16KHZ PCM · 18MS</span
+              >
+              <span
+                class="px-1.5 py-0.5 rounded bg-primary-container/15 border border-primary/25 font-label text-[8px] text-primary uppercase tracking-wider"
+                >HYBRID VAD</span
+              >
+            </div>
+          </div>
+          <!-- Conversation Viewport Bento Card -->
+          <div
+            class="flex-1 rounded-2xl bg-surface-container/55 backdrop-blur-xl border border-outline-variant/25 bento-tile flex flex-col items-center justify-center text-center px-4 py-5 min-h-[120px] relative overflow-hidden"
+            id="conversation-stage"
+          >
+            <div
+              class="absolute top-0 left-6 right-6 h-[1px] glass-specular-top pointer-events-none opacity-60"
+            ></div>
+            <p
+              class="font-label text-[10px] tracking-[0.16em] text-on-surface-variant/85 uppercase"
+            >
+              CONVERSATION · WAITING FOR SESSION
+            </p>
+            <p class="font-label text-[9px] tracking-[0.12em] text-outline mt-1.5 uppercase">
+              CLICK THE ORB OR TYPE BELOW TO BEGIN
+            </p>
+            <div
+              class="mt-3.5 px-3 py-1 rounded-full bg-surface-container-lowest/70 border border-outline-variant/25"
+            >
+              <span
+                class="font-label text-[9px] tracking-[0.12em] text-on-surface-variant/75 uppercase"
+                >GEMINI 3.8 LIVE · SPATIAL BENTO</span
+              >
+            </div>
+          </div>
+          <!-- Quick Actions Bento Card -->
+          <div
+            class="rounded-2xl bg-surface-container/65 backdrop-blur-xl border border-outline-variant/25 bento-tile p-2 shrink-0"
+          >
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                class="px-2.5 py-1.5 rounded-xl bg-surface-container-lowest/65 border border-outline-variant/30 hover:border-primary/45 hover:bg-surface-container-high/80 flex items-center gap-1.5 shrink-0 transition-all active:scale-95"
+                type="button"
+              >
+                <span class="text-primary flex items-center" data-icon="bolt">
+                  <span class="material-symbols-outlined text-[13px]">bolt</span>
+                </span>
+                <span class="text-[11px] text-on-surface font-medium">Ops</span>
+              </button>
+              <button
+                class="px-2.5 py-1.5 rounded-xl bg-surface-container-lowest/65 border border-outline-variant/30 hover:border-primary/45 hover:bg-surface-container-high/80 flex items-center gap-1.5 shrink-0 transition-all active:scale-95"
+                type="button"
+              >
+                <span class="text-primary flex items-center" data-icon="hub">
+                  <span class="material-symbols-outlined text-[13px]">hub</span>
+                </span>
+                <span class="text-[11px] text-on-surface font-medium">Ask all models</span>
+              </button>
+              <button
+                class="px-2.5 py-1.5 rounded-xl bg-surface-container-lowest/65 border border-outline-variant/30 hover:border-primary/45 hover:bg-surface-container-high/80 flex items-center gap-1.5 shrink-0 transition-all active:scale-95"
+                type="button"
+              >
+                <span class="text-primary flex items-center" data-icon="summarize">
+                  <span class="material-symbols-outlined text-[13px]">summarize</span>
+                </span>
+                <span class="text-[11px] text-on-surface font-medium">Summarize screen</span>
+              </button>
+            </div>
+          </div>
+          <!-- Input Dock Bento Card -->
+          <div
+            class="rounded-2xl bg-surface-container/75 backdrop-blur-xl border border-primary/20 bento-tile p-2.5 flex flex-col gap-2 shrink-0 relative"
+          >
+            <div
+              class="absolute top-0 left-5 right-5 h-[1px] glass-specular-top pointer-events-none opacity-75"
+            ></div>
+            <div class="flex items-center gap-2">
+              <!-- Recessed Frosted Input Capsule -->
+              <div
+                class="flex-1 h-10 rounded-full bg-surface-container-lowest/85 border border-outline-variant/35 focus-within:border-primary/50 px-3 flex items-center gap-2 shadow-inner transition-colors"
+              >
+                <button
+                  aria-label="Attach Screen"
+                  class="text-on-surface-variant hover:text-primary transition-colors flex items-center"
+                  type="button"
+                >
+                  <span class="flex items-center" data-icon="attach_file">
+                    <span class="material-symbols-outlined text-[16px]">attach_file</span>
+                  </span>
+                </button>
+                <input
+                  class="w-full bg-transparent border-none p-0 text-xs text-on-surface placeholder:text-outline focus:ring-0"
+                  id="composer-input"
+                  placeholder='Say "Hey Gematron" or type…'
+                  type="text"
+                />
+                <button
+                  aria-label="Send Message"
+                  class="text-on-surface-variant hover:text-primary transition-colors flex items-center"
+                  id="send-btn"
+                  type="button"
+                >
+                  <span class="flex items-center" data-icon="send">
+                    <span class="material-symbols-outlined text-[16px]">send</span>
+                  </span>
+                </button>
+              </div>
+              <!-- 3D Copper Voice Mic Orb Button -->
+              <button
+                aria-label="Voice Mic"
+                class="w-10 h-10 rounded-full orb-3d-small flex items-center justify-center text-on-primary-fixed hover:scale-105 active:scale-95 transition-transform shrink-0"
+                id="mic-orb-btn"
+                type="button"
+              >
+                <span class="flex items-center" data-icon="mic">
+                  <span class="material-symbols-outlined text-[18px]">mic</span>
+                </span>
+              </button>
+              <!-- Rounded Frosted Stop Button -->
+              <button
+                aria-label="Stop"
+                class="w-10 h-10 rounded-full bg-surface-container-lowest/80 border border-outline-variant/35 flex items-center justify-center text-on-surface-variant hover:text-error hover:border-error/40 active:scale-95 transition-all shrink-0"
+                id="stop-btn"
+                type="button"
+              >
+                <span class="flex items-center" data-icon="stop">
+                  <span class="material-symbols-outlined text-[18px]">stop</span>
+                </span>
+              </button>
+            </div>
+            <!-- Subtle Mono Footer -->
+            <div class="flex items-center justify-between px-1">
+              <div class="flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                <span class="font-label text-[9px] tracking-[0.12em] text-outline uppercase"
+                  >GEMATRON / VOICE &amp; TEXT</span
+                >
+              </div>
+              <span class="font-label text-[9px] text-outline/80">Enter send · Esc stop</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script>
+      (function () {
+        const heroOrb = document.getElementById('hero-orb-btn');
+        const micOrb = document.getElementById('mic-orb-btn');
+        const stopBtn = document.getElementById('stop-btn');
+        const visualizer = document.getElementById('audio-visualizer');
+        const hudStatus = document.getElementById('hud-status-text');
+        const deckEyebrow = document.getElementById('deck-eyebrow');
+        let isListening = false;
+
+        function setListening(state) {
+          isListening = state;
+          if (isListening) {
+            visualizer.classList.add('listening');
+            hudStatus.textContent = 'LISTENING';
+            deckEyebrow.textContent = 'VOICE / LISTENING';
+          } else {
+            visualizer.classList.remove('listening');
+            hudStatus.textContent = 'IDLE';
+            deckEyebrow.textContent = 'VOICE / IDLE';
+          }
+        }
+
+        heroOrb.addEventListener('click', () => setListening(!isListening));
+        micOrb.addEventListener('click', () => setListening(!isListening));
+        stopBtn.addEventListener('click', () => setListening(false));
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') setListening(false);
+        });
+      })();
+    </script>
+  </body>
+</html>

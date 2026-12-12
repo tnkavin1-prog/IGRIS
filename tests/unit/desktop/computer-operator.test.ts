@@ -403,7 +403,7 @@ describe('UniversalComputerOperator', () => {
       expect(result.executionTimeMs).toBeGreaterThanOrEqual(0);
       expect(result.data).toMatchObject({
         created: true,
-        title: 'Gematron Generated Document',
+        title: 'IGRIS Generated Document',
       });
     });
 

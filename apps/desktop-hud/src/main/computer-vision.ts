@@ -92,6 +92,7 @@ const DEFAULT_MOCK_ELEMENTS: MockScreenElement[] = [
 export class ComputerVisionService {
   private mockMode: boolean;
   private appManager?: AppManagerService;
+  private inflightScreenCaptures = new Map<string, Promise<CaptureResult>>();
 
   constructor(options: ComputerVisionOptions = {}) {
     // Auto-detect mock mode if running in Vitest or non-Electron test runner
@@ -169,43 +170,58 @@ export class ComputerVisionService {
       };
     }
 
-    const metrics = this.getDisplayMetrics();
-    const targetWidth = options?.maxWidth
-      ? options.maxWidth
-      : Math.max(1920, Math.round(metrics.bounds.width * metrics.scaleFactor));
-    const targetHeight = options?.maxHeight
-      ? options.maxHeight
-      : Math.max(1080, Math.round(metrics.bounds.height * metrics.scaleFactor));
-
-    const sources = await desktopCapturer.getSources({
-      types: ['screen'],
-      thumbnailSize: { width: targetWidth, height: targetHeight },
-    });
-
-    const target = sourceId
-      ? sources.find((s) => s.id === sourceId)
-      : sources.find((s) => s.display_id === String(screen.getPrimaryDisplay().id)) || sources[0];
-    if (!target) {
-      throw new Error('No desktop screen sources found to capture.');
+    const singleFlightKey = `${sourceId ?? 'primary'}:${options?.maxWidth ?? 'auto'}:${options?.maxHeight ?? 'auto'}:${options?.quality ?? 85}`;
+    const existing = this.inflightScreenCaptures.get(singleFlightKey);
+    if (existing) {
+      return existing;
     }
 
-    const img = target.thumbnail;
-    const size = img.getSize();
-    const quality = options?.quality ?? 85;
-    const base64 = img.toJPEG(quality).toString('base64');
+    const capturePromise = (async (): Promise<CaptureResult> => {
+      const metrics = this.getDisplayMetrics();
+      const targetWidth = options?.maxWidth
+        ? options.maxWidth
+        : Math.max(1920, Math.round(metrics.bounds.width * metrics.scaleFactor));
+      const targetHeight = options?.maxHeight
+        ? options.maxHeight
+        : Math.max(1080, Math.round(metrics.bounds.height * metrics.scaleFactor));
 
-    return {
-      data: base64,
-      mimeType: 'image/jpeg',
-      width: size.width,
-      height: size.height,
-      sourceId: target.id,
-      sourceName: target.name,
-      screenBounds: this.getDisplayMetrics().allDisplays?.find(
-        (display) => String(display.id) === target.display_id,
-      )?.physicalBounds,
-      timestamp: Date.now(),
-    };
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: targetWidth, height: targetHeight },
+      });
+
+      const target = sourceId
+        ? sources.find((s) => s.id === sourceId)
+        : sources.find((s) => s.display_id === String(screen.getPrimaryDisplay().id)) || sources[0];
+      if (!target) {
+        throw new Error('No desktop screen sources found to capture.');
+      }
+
+      const img = target.thumbnail;
+      const size = img.getSize();
+      const quality = options?.quality ?? 85;
+      const base64 = img.toJPEG(quality).toString('base64');
+
+      return {
+        data: base64,
+        mimeType: 'image/jpeg',
+        width: size.width,
+        height: size.height,
+        sourceId: target.id,
+        sourceName: target.name,
+        screenBounds: this.getDisplayMetrics().allDisplays?.find(
+          (display) => String(display.id) === target.display_id,
+        )?.physicalBounds,
+        timestamp: Date.now(),
+      };
+    })();
+
+    this.inflightScreenCaptures.set(singleFlightKey, capturePromise);
+    try {
+      return await capturePromise;
+    } finally {
+      this.inflightScreenCaptures.delete(singleFlightKey);
+    }
   }
 
   /**

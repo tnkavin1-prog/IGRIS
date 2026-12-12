@@ -17,6 +17,7 @@ export default defineConfig({
   test: {
     include: ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx'],
     environment: 'node',
+    setupFiles: ['tests/unit/runtime-isolation.setup.ts'],
     restoreMocks: true,
     clearMocks: true,
     testTimeout: 10_000,

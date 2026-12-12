@@ -1,3 +1,5 @@
+import type { Scene3D } from './scene3d.js';
+
 export interface ChromeTabInfo {
   id: string;
   title: string;
@@ -35,13 +37,41 @@ export interface ConversationMessage {
   kind: 'user' | 'assistant' | 'tool' | 'system';
   name?: string;
   text?: string;
+  /** Independent voice caption lifecycle; not a guarantee of verbatim accuracy. */
+  spoken?: boolean;
+  captionState?: 'pending' | 'complete' | 'unavailable';
   title?: string;
   detail?: string;
   status?: 'running' | 'ok' | 'error';
   imageUrl?: string;
+  /** Ephemeral web previews: never persisted or exported. */
+  imageGallery?: Array<{ title: string; source: string; sourceUrl: string; dataUrl: string }>;
+  /**
+   * Untrusted SVG attached to a message (for example a blackboard lesson).
+   * Renderers must pass it through the strict sanitizer before display.
+   */
+  svgMarkup?: string;
+  /** Bounded data-only geometry. The renderer owns GPU resource creation. */
+  scene3d?: Scene3D;
   sources?: Array<{ title: string; url: string }>;
   at: number;
 }
+
+export interface ConversationSessionState {
+  sessionId: string;
+  revision: number;
+  messages: ConversationMessage[];
+}
+
+export type ConversationSessionEvent =
+  | { type: 'reset'; sessionId: string; revision: number }
+  | {
+      type: 'upsert';
+      sessionId: string;
+      revision: number;
+      message: ConversationMessage | null;
+      evictedIds: string[];
+    };
 
 export type LiveHUDStatus =
   'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error' | 'closed';
@@ -49,6 +79,8 @@ export type LiveHUDStatus =
 export type HudDisplayMode = 'orb' | 'bar' | 'full' | 'console' | 'advanced';
 
 export interface HUDSettings {
+  /** Renderer receives presence, never the stored credential. */
+  apiKeyConfigured?: boolean;
   apiKey: string;
   modelId: string;
   voice: string;
@@ -233,6 +265,10 @@ export type WorkflowActionType =
   | 'browser_open_tab'
   | 'browser_navigate'
   | 'browser_click'
+  | 'semantic_rename_google_doc'
+  | 'semantic_set_field'
+  | 'semantic_invoke'
+  | 'browser_semantic_action'
   | 'browser_read'
   | 'computer_click'
   | 'computer_type'

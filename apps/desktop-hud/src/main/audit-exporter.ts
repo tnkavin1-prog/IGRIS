@@ -34,8 +34,8 @@ export function generateAuditMarkdown(payload: SessionExportPayload): string {
   const totalDuration =
     task?.startedAt && task?.completedAt ? task.completedAt - task.startedAt : undefined;
 
-  let md = `# 🛡️ Gematron Assistant Audit Dossier\n\n`;
-  md += `> **System:** Gematron Assistant - Autonomous Agent v3.8  \n`;
+  let md = `# 🛡️ IGRIS Assistant Audit Dossier\n\n`;
+  md += `> **System:** IGRIS Assistant - Autonomous Agent v3.8  \n`;
   md += `> **Timestamp:** ${new Date().toLocaleString()}  \n`;
   md += `> **Context Window:** \`${payload.activeTabTitle || 'Desktop Workspace'}\`  \n\n`;
 
@@ -120,7 +120,7 @@ export function generateAuditMarkdown(payload: SessionExportPayload): string {
 
   // 5. Full Interaction Audit Log
   md += `## 5. Dialogue & Action Telemetry Log\n\n`;
-  const conversation = payload.conversation || [];
+  const conversation = (payload.conversation || []).filter((message) => !message.imageGallery);
   for (const msg of conversation) {
     const timeStr = msg.at ? ` [${new Date(msg.at).toLocaleTimeString()}]` : '';
     if (msg.kind === 'user') {
@@ -156,7 +156,7 @@ export function generateAuditHtml(payload: SessionExportPayload): string {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gematron Dossier: ${escapeHtml(task?.goal || payload.blackboard?.title || 'Execution Audit')}</title>
+  <title>IGRIS Dossier: ${escapeHtml(task?.goal || payload.blackboard?.title || 'Execution Audit')}</title>
   <style>
     :root {
       --bg: #07090e;
@@ -353,7 +353,7 @@ export function generateAuditHtml(payload: SessionExportPayload): string {
   <div class="dossier-header">
     <div class="dossier-title">
       <h1>${escapeHtml(task?.goal || payload.blackboard?.title || 'Autonomous Mission Audit')}</h1>
-      <div class="sub">Gematron Assistant Audit Dossier</div>
+      <div class="sub">IGRIS Assistant Audit Dossier</div>
     </div>
     <span class="status-badge ${missionStatus}">${missionStatus}</span>
   </div>
@@ -456,6 +456,7 @@ export function generateAuditHtml(payload: SessionExportPayload): string {
 
   <h2>💬 Dialogue & Telemetry Audit Log</h2>
   ${(payload.conversation || [])
+    .filter((message) => !message.imageGallery)
     .map((m) => {
       let cardClass = 'dialogue-card';
       let prefix = '✦ Assistant';
@@ -503,7 +504,7 @@ export function exportAuditSession(
         .slice(0, 40)
         .replace(/^_+|_+$/g, '') || 'session';
 
-    const baseFilename = `gematron_dossier_${safeTitle}_${timestamp}`;
+    const baseFilename = `igris_dossier_${safeTitle}_${timestamp}`;
     const mdPath = join(notesDir, `${baseFilename}.md`);
     const htmlPath = join(notesDir, `${baseFilename}.html`);
 

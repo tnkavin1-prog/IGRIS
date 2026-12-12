@@ -682,7 +682,7 @@ describe('Ask Gemini Tool & Context Extraction', () => {
   });
 
   describe('End-to-End ControlServer summon with real HTTP server', () => {
-    const EXTENSION_ORIGIN = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+    const EXTENSION_ORIGIN = 'chrome-extension://hhbdkheccnmpbdadhhppbemcjkaimlob';
     let server: ControlServer;
     let auth: ControlAuthService;
     const TEST_PORT = 9239;

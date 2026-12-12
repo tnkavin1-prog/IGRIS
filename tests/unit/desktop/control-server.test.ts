@@ -4,7 +4,7 @@ import { ControlAuthService } from '../../../apps/desktop-hud/src/main/control-a
 import type { BrowserWindow } from 'electron';
 import type { CDPClient } from '../../../apps/desktop-hud/src/main/cdp-client.js';
 
-const EXTENSION_ORIGIN = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+const EXTENSION_ORIGIN = 'chrome-extension://hhbdkheccnmpbdadhhppbemcjkaimlob';
 
 describe('ControlServer', () => {
   let server: ControlServer;
@@ -136,6 +136,44 @@ describe('ControlServer', () => {
       body: JSON.stringify({ prompt: 'hi' }),
     });
     expect(res.status).toBe(200);
+  });
+
+  it('rejects untrusted extension origins before touching the HUD', async () => {
+    const show = vi.fn();
+    await server.start(() => ({ show }) as unknown as BrowserWindow, {} as CDPClient);
+    const res = await fetch(`http://127.0.0.1:${server.port}/summon`, {
+      method: 'POST',
+      headers: { Origin: 'chrome-extension://pppppppppppppppppppppppppppppppp' },
+      body: JSON.stringify({ prompt: 'untrusted request' }),
+    });
+    expect(res.status).toBe(403);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('rejects oversized summon bodies before acting on the window', async () => {
+    const show = vi.fn();
+    await server.start(() => ({ show }) as unknown as BrowserWindow, {} as CDPClient);
+    const res = await fetch(`http://127.0.0.1:${server.port}/summon`, {
+      method: 'POST',
+      headers: { 'X-Gematron-Control-Token': token },
+      body: JSON.stringify({ prompt: 'x'.repeat(1024 * 1024 + 1) }),
+    });
+    expect(res.status).toBe(413);
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('requires authenticated native authorization for Kimi dispatch even for the bundled extension', async () => {
+    server.stop();
+    const dispatch = vi.fn(async () => ({ ok: true, durationMs: 0, filesModified: [] }));
+    server = new ControlServer(0, '127.0.0.1', { auth, onKimiDispatch: dispatch });
+    await server.start(() => null, {} as CDPClient);
+    const res = await fetch(`http://127.0.0.1:${server.port}/kimi/dispatch`, {
+      method: 'POST',
+      headers: { Origin: EXTENSION_ORIGIN },
+      body: JSON.stringify({ prompt: 'fixture' }),
+    });
+    expect(res.status).toBe(401);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('keeps read-only GET /status open to native callers without a token', async () => {

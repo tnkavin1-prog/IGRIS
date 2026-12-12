@@ -38,12 +38,24 @@ describe('NativeInputService', () => {
     expect(last?.y).toBe(600);
   });
 
-  it('simulates mouse drag between two coordinates', async () => {
-    const dragged = await input.mouseDrag(100, 100, 500, 500, 5);
+  it('animates cursor travel before a smooth click', async () => {
+    const clicked = await input.mouseClickSmooth(800, 600, { hoverMs: 0, durationMs: 300 });
+    expect(clicked).toBe(true);
+
+    const last = input.getLastAction();
+    expect(last?.type).toBe('click');
+    expect(last?.x).toBe(800);
+    expect(last?.y).toBe(600);
+    expect(await input.getCursorPosition()).toEqual({ x: 800, y: 600 });
+  });
+
+  it('moves smoothly to the origin before a smooth drag', async () => {
+    const dragged = await input.mouseDragSmooth(100, 100, 500, 500, { hoverMs: 0 });
     expect(dragged).toBe(true);
 
-    const pos = await input.getCursorPosition();
-    expect(pos).toEqual({ x: 500, y: 500 });
+    const last = input.getLastAction();
+    expect(last?.type).toBe('drag');
+    expect(await input.getCursorPosition()).toEqual({ x: 500, y: 500 });
   });
 
   it('simulates vertical scroll', async () => {

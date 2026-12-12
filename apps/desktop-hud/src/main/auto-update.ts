@@ -9,7 +9,7 @@ export function startAutoUpdates(): () => void {
   autoUpdater.on('update-available', async (info) => {
     const choice = await dialog.showMessageBox({
       type: 'info',
-      title: 'Gemetron update',
+      title: 'IGRIS update',
       message: `Version ${info.version} is available. Download it?`,
       buttons: ['Download', 'Later'],
       defaultId: 1,
@@ -20,7 +20,7 @@ export function startAutoUpdates(): () => void {
   autoUpdater.on('update-downloaded', async () => {
     const choice = await dialog.showMessageBox({
       type: 'info',
-      title: 'Gemetron update',
+      title: 'IGRIS update',
       message: 'The update is ready. Restart and install?',
       buttons: ['Restart', 'Later'],
       defaultId: 1,

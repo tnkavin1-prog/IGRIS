@@ -1,20 +1,20 @@
 # Computer Use — Gemetron
 
 OS-level computer control for Windows, driven by AutoHotkey v2.
-This is what lets the agent *see* and *operate* the real desktop, not just the
+This is what lets the agent _see_ and _operate_ the real desktop, not just the
 browser.
 
 ---
 
 ## Install locations
 
-| Component | Path |
-| --- | --- |
+| Component                | Path                                  |
+| ------------------------ | ------------------------------------- |
 | AutoHotkey v2 (portable) | `E:\AutoHotkey\` (`AutoHotkey64.exe`) |
-| Control library + jobs | `E:\AutoHotkey\gem\` |
-| CLI wrapper | `scripts/cu.ps1` |
-| Screen capture | `scripts/screen-capture.ps1` |
-| Convenience launcher | `cu.bat` (repo root) |
+| Control library + jobs   | `E:\AutoHotkey\gem\`                  |
+| CLI wrapper              | `scripts/cu.ps1`                      |
+| Screen capture           | `scripts/screen-capture.ps1`          |
+| Convenience launcher     | `cu.bat` (repo root)                  |
 
 AutoHotkey v2.0.18 portable was extracted from the official GitHub release —
 no installer, no registry writes, no admin rights, nothing on `PATH`.
@@ -71,7 +71,7 @@ This exists because an early run typed into the wrong Notepad window.
 
 ### Atomic action sequences (preferred)
 
-A single job that re-asserts focus before *every* step. Use this whenever the
+A single job that re-asserts focus before _every_ step. Use this whenever the
 desktop is contended, because separate CLI calls can lose focus in between.
 
 ```powershell
@@ -122,15 +122,15 @@ actions — Windows 11 Notepad reuses one window for all tabs and renames it.
 
 All of the following were exercised on this machine (2026-11-15):
 
-| Capability | Evidence |
-| --- | --- |
-| Screenshot + visual understanding | desktop and per-window captures |
-| Window enumeration | hwnd, pid, class, rect, title for all top-level windows |
-| App launch | Notepad, Calculator |
-| Mouse clicks | Calculator: 8 7 + 9 = produced `96`, confirmed in history |
-| Keyboard | `^{End}`, `{Enter}`, `%{F4}` delivered to the focused window |
-| Guard / refusal | keystroke refused when foreground did not match |
-| Clipboard read-back | `grabbed.txt` round-trip |
+| Capability                        | Evidence                                                     |
+| --------------------------------- | ------------------------------------------------------------ |
+| Screenshot + visual understanding | desktop and per-window captures                              |
+| Window enumeration                | hwnd, pid, class, rect, title for all top-level windows      |
+| App launch                        | Notepad, Calculator                                          |
+| Mouse clicks                      | Calculator: 8 7 + 9 = produced `96`, confirmed in history    |
+| Keyboard                          | `^{End}`, `{Enter}`, `%{F4}` delivered to the focused window |
+| Guard / refusal                   | keystroke refused when foreground did not match              |
+| Clipboard read-back               | `grabbed.txt` round-trip                                     |
 
 ## Known limitations
 

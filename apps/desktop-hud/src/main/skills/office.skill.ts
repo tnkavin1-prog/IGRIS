@@ -470,17 +470,38 @@ export class OfficeSkill implements ApplicationSkill {
               }
               $presentation.SaveAs(${psLiteral(filePath)})
               $presentation.Close()
-              Write-Output "OK"
+              $reopened = $powerPoint.Presentations.Open(${psLiteral(filePath)}, -1, 0, 0)
+              try {
+                if ($reopened.Slides.Count -ne @($slides).Count) { throw "Saved slide count mismatch" }
+                $index = 1
+                foreach ($slide in @($slides)) {
+                  $saved = $reopened.Slides.Item($index)
+                  if ($saved.Shapes.Placeholders.Item(1).TextFrame.TextRange.Text -cne [string]$slide.title) { throw "Saved slide title mismatch" }
+                  $expected = @($slide.bullets) -join [char]13
+                  if ($expected -and $saved.Shapes.Placeholders.Item(2).TextFrame.TextRange.Text -cne $expected) { throw "Saved slide body mismatch" }
+                  $index++
+                }
+              } finally { $reopened.Close() }
+              Write-Output "REOPEN_VERIFIED"
             } finally {
               $powerPoint.Quit()
               [System.Runtime.InteropServices.Marshal]::ReleaseComObject($powerPoint) | Out-Null
             }
           `;
-          await runPowerShellScript(script, 180_000);
+          const receipt = await runPowerShellScript(script, 180_000);
+          if (!receipt.split(/\r?\n/).some((line) => line.trim() === 'REOPEN_VERIFIED'))
+            throw new Error('PowerPoint reopen receipt missing');
           const bytes = await assertOoxml(filePath);
           return {
             success: true,
-            data: { created: true, filePath, slidesCount: slides.length, bytes, verified: true },
+            data: {
+              created: true,
+              filePath,
+              slidesCount: slides.length,
+              bytes,
+              verified: true,
+              reopened: true,
+            },
           };
         } catch (err) {
           return {

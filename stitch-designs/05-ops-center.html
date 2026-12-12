@@ -1,0 +1,624 @@
+<!doctype html>
+
+<html class="dark" lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Gematron — OPS CENTER</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com" rel="preconnect" />
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Outfit:wght@300;400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;1,500;1,600;1,700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'on-surface-variant': '#d8c2b5',
+              'inverse-on-surface': '#352f2b',
+              'surface-dim': '#17130f',
+              'on-primary': '#4f2500',
+              surface: '#17130f',
+              'tertiary-fixed': '#ffdbce',
+              'surface-container': '#241f1b',
+              'primary-fixed-dim': '#ffb783',
+              'on-primary-fixed': '#301400',
+              'on-secondary': '#462a06',
+              'on-primary-container': '#643000',
+              error: '#ffb4ab',
+              'surface-container-lowest': '#120d0a',
+              'secondary-fixed-dim': '#ecbe8e',
+              'on-secondary-container': '#daad7e',
+              'inverse-surface': '#ebe0da',
+              'surface-variant': '#39342f',
+              'secondary-container': '#60401b',
+              'on-tertiary-container': '#6d2909',
+              'on-primary-fixed-variant': '#713700',
+              'primary-fixed': '#ffdcc5',
+              'secondary-fixed': '#ffdcbb',
+              'on-secondary-fixed': '#2c1700',
+              'on-tertiary-fixed': '#370e00',
+              outline: '#a08d81',
+              'outline-variant': '#53443a',
+              secondary: '#ecbe8e',
+              'surface-container-low': '#201b17',
+              'inverse-primary': '#8e4e17',
+              'tertiary-fixed-dim': '#ffb599',
+              'surface-container-highest': '#39342f',
+              'tertiary-container': '#f39069',
+              'on-error': '#690005',
+              'surface-tint': '#ffb783',
+              'error-container': '#93000a',
+              'surface-container-high': '#2e2925',
+              'surface-bright': '#3e3833',
+              'on-error-container': '#ffdad6',
+              primary: '#ffb783',
+              'on-tertiary': '#5a1c00',
+              'on-surface': '#ebe0da',
+              'on-secondary-fixed-variant': '#60401b',
+              'on-background': '#ebe0da',
+              'primary-container': '#e8975a',
+              background: '#17130f',
+              tertiary: '#ffb599',
+              'on-tertiary-fixed-variant': '#783111',
+            },
+            borderRadius: {
+              DEFAULT: '0.25rem',
+              lg: '0.5rem',
+              xl: '0.75rem',
+              full: '9999px',
+            },
+            spacing: {},
+            fontFamily: {
+              headline: ['Playfair Display'],
+              display: ['Playfair Display'],
+              body: ['Outfit'],
+              label: ['JetBrains Mono'],
+            },
+            fontSize: {},
+          },
+        },
+      };
+    </script>
+    <style>
+      .material-symbols-outlined {
+        font-variation-settings:
+          'FILL' 0,
+          'wght' 300,
+          'GRAD' 0,
+          'opsz' 20;
+      }
+      .obsidian-scroll::-webkit-scrollbar {
+        width: 3px;
+      }
+      .obsidian-scroll::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .obsidian-scroll::-webkit-scrollbar-thumb {
+        background: rgba(232, 151, 90, 0.25);
+        border-radius: 9999px;
+      }
+      .specular-top {
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(255, 207, 158, 0.38) 50%,
+          transparent 100%
+        );
+      }
+      .copper-orb {
+        background: radial-gradient(
+          circle at 32% 28%,
+          #ffcf9e 0%,
+          #e8975a 42%,
+          #713700 82%,
+          #301400 100%
+        );
+        box-shadow:
+          0 0 12px rgba(232, 151, 90, 0.45),
+          inset 0 1px 2px rgba(255, 207, 158, 0.8);
+      }
+    </style>
+  </head>
+  <body
+    class="bg-surface-container-lowest text-on-surface font-body min-h-screen w-full flex items-center justify-center p-4 antialiased selection:bg-primary-container/30 selection:text-primary"
+  >
+    <!-- Ambient Obsidian Caustic Backdrop -->
+    <div class="fixed inset-0 pointer-events-none overflow-hidden">
+      <div
+        class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[720px] rounded-full bg-primary-container/10 blur-[110px]"
+      ></div>
+    </div>
+    <!-- Floating Desktop HUD Shell (440px x 680px) -->
+    <div
+      class="relative w-[440px] h-[680px] rounded-xl bg-surface-container-lowest/90 backdrop-blur-3xl border border-primary-container/25 shadow-[0_24px_64px_rgba(0,0,0,0.85),0_0_40px_rgba(232,151,90,0.08)] flex flex-col overflow-hidden"
+    >
+      <!-- Top Specular Hairline -->
+      <div
+        class="absolute top-0 left-0 right-0 h-[1px] specular-top z-30 pointer-events-none"
+      ></div>
+      <!-- TopNavBar -->
+      <header
+        class="bg-surface-container-low/80 dark:bg-surface-container-low/80 backdrop-blur-2xl docked full-width top rounded-t-xl shadow-lg flex justify-between items-center w-full px-4 py-2.5 shrink-0 z-20"
+      >
+        <div class="flex items-center gap-2.5">
+          <div
+            aria-label="Gematron 3D copper-pearl orb"
+            class="w-6 h-6 rounded-full copper-orb shrink-0"
+            role="img"
+          ></div>
+          <span
+            class="font-headline italic text-xl text-on-surface dark:text-on-surface font-bold tracking-tight"
+            >Gematron</span
+          >
+          <span
+            class="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-surface-container-high/70 border border-primary-container/20 font-label text-[9px] tracking-wider text-on-surface-variant"
+          >
+            <span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
+            IDLE
+          </span>
+        </div>
+        <!-- 6 Trailing Icon Actions -->
+        <div class="flex items-center gap-0.5">
+          <button
+            class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+            title="Mic"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px]">mic</span>
+          </button>
+          <button
+            class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+            title="Waveform"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px]">graphic_eq</span>
+          </button>
+          <button
+            class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+            title="Tune"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px]">tune</span>
+          </button>
+          <button
+            class="p-1.5 rounded-lg text-primary dark:text-primary hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 active:scale-95 transition-all duration-200"
+            title="Pin"
+            type="button"
+          >
+            <span
+              class="material-symbols-outlined text-[16px]"
+              style="font-variation-settings: 'FILL' 1"
+              >push_pin</span
+            >
+          </button>
+          <button
+            class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+            title="Minimize"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px]">minimize</span>
+          </button>
+          <button
+            class="p-1.5 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-error-container/50 hover:text-error active:scale-95 transition-all duration-200"
+            title="Close"
+            type="button"
+          >
+            <span class="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      </header>
+      <!-- Model Pill Bar -->
+      <div
+        class="px-3 py-1.5 bg-surface-container-low/60 backdrop-blur-xl flex items-center justify-between shrink-0 border-b border-outline-variant/20"
+      >
+        <button
+          class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-surface-container/90 border border-primary-container/25 hover:border-primary-container/50 transition-all duration-200 active:scale-95"
+          type="button"
+        >
+          <span
+            class="w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_6px_#e8975a]"
+          ></span>
+          <span class="font-label text-[11px] font-medium text-on-surface">gemini-3.8-live</span>
+          <span
+            class="px-1.5 py-0.2 rounded bg-primary-container/20 border border-primary-container/30 font-label text-[9px] font-semibold tracking-wider text-primary"
+            >AGENT</span
+          >
+          <span class="material-symbols-outlined text-[14px] text-on-surface-variant"
+            >expand_more</span
+          >
+        </button>
+        <div class="flex items-center gap-2 font-label text-[9px] text-outline tracking-wider">
+          <span>WS:443</span>
+          <span class="text-primary/80">TLS 1.3</span>
+        </div>
+      </div>
+      <!-- Main Body: SideNavBar + Ops Center Content -->
+      <div class="flex flex-1 min-h-0 overflow-hidden">
+        <!-- SideNavBar (56px Icon Rail) -->
+        <aside
+          class="bg-surface-container-lowest/70 dark:bg-surface-container-lowest/70 backdrop-blur-2xl docked left-0 w-14 rounded-bl-xl border-r border-outline-variant/30 dark:border-outline-variant/30 shadow-md flex flex-col items-center justify-between py-3 h-full shrink-0 z-10"
+        >
+          <nav class="flex flex-col items-center gap-1.5 w-full px-1.5">
+            <!-- Chat -->
+            <button
+              class="w-full py-1.5 rounded-lg flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">chat_bubble</span>
+              <span class="text-[9px] font-body">Chat</span>
+            </button>
+            <!-- Voice -->
+            <button
+              class="w-full py-1.5 rounded-lg flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">mic</span>
+              <span class="text-[9px] font-body">Voice</span>
+            </button>
+            <!-- Code -->
+            <button
+              class="w-full py-1.5 rounded-lg flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">terminal</span>
+              <span class="text-[9px] font-body">Code</span>
+            </button>
+            <!-- Files -->
+            <button
+              class="w-full py-1.5 rounded-lg flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">folder_open</span>
+              <span class="text-[9px] font-body">Files</span>
+            </button>
+            <!-- History -->
+            <button
+              class="w-full py-1.5 rounded-lg flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">history</span>
+              <span class="text-[9px] font-body">History</span>
+            </button>
+            <!-- Ops (ACTIVE in luminous copper glass) -->
+            <button
+              class="w-full py-1.5 rounded-lg flex flex-col items-center gap-0.5 bg-primary-container/20 border border-primary-container/50 shadow-[0_0_14px_rgba(232,151,90,0.25)] text-primary dark:text-primary font-bold active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span
+                class="material-symbols-outlined text-[18px]"
+                style="font-variation-settings: 'FILL' 1"
+                >monitoring</span
+              >
+              <span class="text-[9px] font-body">Ops</span>
+            </button>
+          </nav>
+          <!-- Footer Tab: Settings -->
+          <div class="w-full px-1.5">
+            <button
+              class="w-full py-1.5 rounded-lg flex flex-col items-center gap-0.5 text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high/60 dark:hover:bg-surface-container-high/60 hover:text-primary dark:hover:text-primary active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[18px]">settings</span>
+              <span class="text-[9px] font-body">Settings</span>
+            </button>
+          </div>
+        </aside>
+        <!-- Main Content Canvas -->
+        <main class="flex-1 flex flex-col min-w-0 bg-surface-dim/60 overflow-hidden">
+          <!-- Sub-bar above main panel -->
+          <div
+            class="px-3 py-1.5 bg-surface-container-low/50 border-b border-outline-variant/20 flex items-center justify-between gap-2 shrink-0"
+          >
+            <div
+              class="flex items-center gap-2 font-label text-[9px] text-on-surface-variant truncate"
+            >
+              <span class="inline-flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                Vision on demand
+              </span>
+              <span class="inline-flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                Ask first
+              </span>
+              <span class="text-outline">CPU 12% · RAM 44%</span>
+            </div>
+            <span class="font-label text-[9px] font-semibold tracking-widest text-primary shrink-0"
+              >OPS CENTER</span
+            >
+          </div>
+          <!-- Scrollable Ops Center Glass Panel -->
+          <div class="flex-1 overflow-y-auto obsidian-scroll p-2.5 flex flex-col gap-2">
+            <!-- 1. Header -->
+            <div class="flex items-center justify-between px-1">
+              <h1
+                class="font-label text-[10px] font-semibold tracking-wider text-on-surface-variant"
+              >
+                SYSTEM &amp; LIVE ENGINE DIAGNOSTICS
+              </h1>
+              <span
+                class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-primary-container/15 border border-primary-container/35 font-label text-[8.5px] font-medium tracking-wider text-primary"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
+                LIVE WEBSOCKET · READY
+              </span>
+            </div>
+            <!-- 2. 12-Stat Glass Telemetry Grid (3 columns x 4 rows) -->
+            <section class="grid grid-cols-3 gap-1.5">
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">STATUS</div>
+                <div class="font-label text-[10px] font-semibold text-primary mt-0.5 truncate">
+                  IDLE / READY
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">MODEL</div>
+                <div class="font-label text-[10px] font-medium text-on-surface mt-0.5 truncate">
+                  gemini-3.8-live
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">API KEY</div>
+                <div
+                  class="font-label text-[9.5px] font-medium text-on-surface mt-0.5 flex items-center gap-1 truncate"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full bg-primary-container shrink-0"></span>
+                  <span class="truncate">EPHEMERAL TOKEN</span>
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">NETWORK</div>
+                <div class="font-label text-[10px] font-medium text-on-surface mt-0.5 truncate">
+                  ONLINE (18ms)
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">AUDIO IN</div>
+                <div class="font-label text-[10px] font-medium text-on-surface mt-0.5 truncate">
+                  16kHz PCM MONO
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">AUDIO OUT</div>
+                <div class="font-label text-[10px] font-medium text-on-surface mt-0.5 truncate">
+                  24kHz PCM MONO
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">VAD MODE</div>
+                <div class="font-label text-[10px] font-medium text-on-surface mt-0.5 truncate">
+                  HYBRID VAD
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">THINKING</div>
+                <div class="font-label text-[10px] font-medium text-on-surface mt-0.5 truncate">
+                  NON-BLOCKING
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">INTERACTION</div>
+                <div class="font-label text-[10px] font-medium text-secondary mt-0.5 truncate">
+                  IDLE
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">MEMORY</div>
+                <div class="font-label text-[10px] font-medium text-on-surface mt-0.5 truncate">
+                  68 MB
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">UPTIME</div>
+                <div class="font-label text-[10px] font-medium text-on-surface mt-0.5 truncate">
+                  14m
+                </div>
+              </div>
+              <div
+                class="px-2 py-1.5 rounded-lg bg-surface-container/75 backdrop-blur-xl border border-primary-container/20"
+              >
+                <div class="font-label text-[8px] text-outline tracking-wider">VOICES</div>
+                <div class="font-label text-[10px] font-medium text-primary mt-0.5 truncate">
+                  8 KORE
+                </div>
+              </div>
+            </section>
+            <!-- 3. Live Engine Toggles Card -->
+            <section
+              class="rounded-xl bg-surface-container-low/85 backdrop-blur-2xl border border-primary-container/20 divide-y divide-outline-variant/20 overflow-hidden"
+            >
+              <!-- Toggle 1: ON -->
+              <div class="flex items-center justify-between px-3 py-1.5">
+                <span class="text-[11.5px] text-on-surface font-normal"
+                  >Speak replies
+                  <span class="text-outline text-[10.5px]">(native 24kHz audio)</span></span
+                >
+                <button
+                  aria-checked="true"
+                  class="engine-toggle w-8 h-4 rounded-full bg-primary-container/90 p-0.5 flex items-center justify-end shadow-[0_0_10px_rgba(232,151,90,0.4)] transition-all duration-200"
+                  role="switch"
+                  type="button"
+                >
+                  <span class="w-3 h-3 rounded-full bg-primary-fixed shadow-sm"></span>
+                </button>
+              </div>
+              <!-- Toggle 2: ON -->
+              <div class="flex items-center justify-between px-3 py-1.5">
+                <span class="text-[11.5px] text-on-surface font-normal"
+                  >Continuous conversation
+                  <span class="text-outline text-[10.5px]">(bidirectional)</span></span
+                >
+                <button
+                  aria-checked="true"
+                  class="engine-toggle w-8 h-4 rounded-full bg-primary-container/90 p-0.5 flex items-center justify-end shadow-[0_0_10px_rgba(232,151,90,0.4)] transition-all duration-200"
+                  role="switch"
+                  type="button"
+                >
+                  <span class="w-3 h-3 rounded-full bg-primary-fixed shadow-sm"></span>
+                </button>
+              </div>
+              <!-- Toggle 3: OFF -->
+              <div class="flex items-center justify-between px-3 py-1.5">
+                <span class="text-[11.5px] text-on-surface font-normal"
+                  >Wake word listener
+                  <span class="text-outline text-[10.5px]">("Hey Gematron")</span></span
+                >
+                <button
+                  aria-checked="false"
+                  class="engine-toggle w-8 h-4 rounded-full bg-surface-container-highest p-0.5 flex items-center justify-start border border-outline-variant/40 transition-all duration-200"
+                  role="switch"
+                  type="button"
+                >
+                  <span class="w-3 h-3 rounded-full bg-outline"></span>
+                </button>
+              </div>
+              <!-- Toggle 4: ON -->
+              <div class="flex items-center justify-between px-3 py-1.5">
+                <span class="text-[11.5px] text-on-surface font-normal"
+                  >Ask first
+                  <span class="text-outline text-[10.5px]">(tool confirmation)</span></span
+                >
+                <button
+                  aria-checked="true"
+                  class="engine-toggle w-8 h-4 rounded-full bg-primary-container/90 p-0.5 flex items-center justify-end shadow-[0_0_10px_rgba(232,151,90,0.4)] transition-all duration-200"
+                  role="switch"
+                  type="button"
+                >
+                  <span class="w-3 h-3 rounded-full bg-primary-fixed shadow-sm"></span>
+                </button>
+              </div>
+              <!-- Toggle 5: ON -->
+              <div class="flex items-center justify-between px-3 py-1.5">
+                <span class="text-[11.5px] text-on-surface font-normal"
+                  >Vision on demand
+                  <span class="text-outline text-[10.5px]">(JPEG frame stream)</span></span
+                >
+                <button
+                  aria-checked="true"
+                  class="engine-toggle w-8 h-4 rounded-full bg-primary-container/90 p-0.5 flex items-center justify-end shadow-[0_0_10px_rgba(232,151,90,0.4)] transition-all duration-200"
+                  role="switch"
+                  type="button"
+                >
+                  <span class="w-3 h-3 rounded-full bg-primary-fixed shadow-sm"></span>
+                </button>
+              </div>
+            </section>
+            <!-- 4. Action Row: 3 Frosted Glass Pill Buttons -->
+            <section class="grid grid-cols-3 gap-2">
+              <button
+                class="action-btn py-1.5 px-2 rounded-full bg-surface-container-high/65 hover:bg-primary-container/20 border border-primary-container/30 hover:border-primary-container/60 font-label text-[10px] font-medium text-on-surface hover:text-primary active:scale-95 transition-all duration-200"
+                data-action="Test Live API"
+                type="button"
+              >
+                Test Live API
+              </button>
+              <button
+                class="action-btn py-1.5 px-2 rounded-full bg-surface-container-high/65 hover:bg-primary-container/20 border border-primary-container/30 hover:border-primary-container/60 font-label text-[10px] font-medium text-on-surface hover:text-primary active:scale-95 transition-all duration-200"
+                data-action="Test Voice"
+                type="button"
+              >
+                Test Voice
+              </button>
+              <button
+                class="action-btn py-1.5 px-2 rounded-full bg-surface-container-high/65 hover:bg-primary-container/20 border border-primary-container/30 hover:border-primary-container/60 font-label text-[10px] font-medium text-on-surface hover:text-primary active:scale-95 transition-all duration-200"
+                data-action="Chime"
+                type="button"
+              >
+                Chime
+              </button>
+            </section>
+            <!-- 5. Compact Event Log Strip -->
+            <section
+              class="rounded-lg bg-surface-container-lowest/90 border border-outline-variant/30 px-2.5 py-2 font-label text-[9.5px] leading-relaxed text-on-surface-variant flex flex-col gap-0.5"
+              id="event-log"
+            >
+              <div class="flex items-center gap-2">
+                <span class="text-outline">14:22:01</span>
+                <span class="text-primary">WS</span>
+                <span class="truncate">WebSocket handshake complete (18ms)</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-outline">14:22:02</span>
+                <span class="text-primary">VAD</span>
+                <span class="truncate">Hybrid VAD armed · 16kHz PCM mono ready</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-outline">14:22:03</span>
+                <span class="text-primary">AUTH</span>
+                <span class="truncate">Ephemeral Token verified · gemini-3.8-live</span>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+    <script>
+      document.querySelectorAll('.engine-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const isOn = btn.getAttribute('aria-checked') === 'true';
+          btn.setAttribute('aria-checked', String(!isOn));
+          const knob = btn.querySelector('span');
+          if (isOn) {
+            btn.className =
+              'engine-toggle w-8 h-4 rounded-full bg-surface-container-highest p-0.5 flex items-center justify-start border border-outline-variant/40 transition-all duration-200';
+            knob.className = 'w-3 h-3 rounded-full bg-outline';
+          } else {
+            btn.className =
+              'engine-toggle w-8 h-4 rounded-full bg-primary-container/90 p-0.5 flex items-center justify-end shadow-[0_0_10px_rgba(232,151,90,0.4)] transition-all duration-200';
+            knob.className = 'w-3 h-3 rounded-full bg-primary-fixed shadow-sm';
+          }
+        });
+      });
+
+      const logEl = document.getElementById('event-log');
+      document.querySelectorAll('.action-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const now = new Date();
+          const ts = now.toTimeString().slice(0, 8);
+          const label = btn.getAttribute('data-action');
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2';
+          row.innerHTML = `<span class="text-outline">${ts}</span><span class="text-primary">CMD</span><span class="truncate">${label} executed · OK</span>`;
+          if (logEl.children.length >= 3) {
+            logEl.removeChild(logEl.firstElementChild);
+          }
+          logEl.appendChild(row);
+        });
+      });
+    </script>
+  </body>
+</html>

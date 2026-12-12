@@ -148,7 +148,9 @@ function render(size) {
 export function generateIcons(outDir) {
   mkdirSync(outDir, { recursive: true });
   const assetsDir = resolve('assets/icons');
-  const hasAssets = [16, 32, 48, 128].every((size) => existsSync(join(assetsDir, `icon${size}.png`)));
+  const hasAssets = [16, 32, 48, 128].every((size) =>
+    existsSync(join(assetsDir, `icon${size}.png`)),
+  );
   if (hasAssets) {
     for (const size of [16, 32, 48, 128]) {
       copyFileSync(join(assetsDir, `icon${size}.png`), join(outDir, `icon${size}.png`));

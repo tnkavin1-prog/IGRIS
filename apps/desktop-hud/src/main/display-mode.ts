@@ -56,8 +56,20 @@ export const CONSOLE_LIMITS = {
   max: { width: 960, height: 1000 },
 } as const;
 
+/** Full mode is also resizable for Obsidian Glass (visible-surface limits). */
+export const FULL_LIMITS = {
+  min: { width: 360, height: 420 },
+  max: { width: 1200, height: 1100 },
+} as const;
+
 export function isHudDisplayMode(value: unknown): value is HudDisplayMode {
-  return value === 'orb' || value === 'bar' || value === 'full' || value === 'console' || value === 'advanced';
+  return (
+    value === 'orb' ||
+    value === 'bar' ||
+    value === 'full' ||
+    value === 'console' ||
+    value === 'advanced'
+  );
 }
 
 /**
@@ -113,13 +125,28 @@ export function consoleWindowLimits(): { min: Size; max: Size } {
   };
 }
 
+/** Window-level min/max for the resizable full mode (Obsidian Glass). */
+export function fullWindowLimits(): { min: Size; max: Size } {
+  const g = SHADOW_INSET * 2;
+  return {
+    min: {
+      width: FULL_LIMITS.min.width + g,
+      height: FULL_LIMITS.min.height + g,
+    },
+    max: {
+      width: FULL_LIMITS.max.width + g,
+      height: FULL_LIMITS.max.height + g,
+    },
+  };
+}
+
 /**
- * BrowserWindow size for a mode. For `console`, `savedWindowSize` is the
+ * BrowserWindow size for a mode. For `console` and `full`, `savedWindowSize` is the
  * user's last window size (window coordinates, gutter included).
  */
 export function windowSizeFor(mode: HudDisplayMode, savedWindowSize?: Size): Size {
-  if (mode === 'console' && savedWindowSize) {
-    const { min, max } = consoleWindowLimits();
+  if ((mode === 'console' || mode === 'full') && savedWindowSize) {
+    const { min, max } = mode === 'console' ? consoleWindowLimits() : fullWindowLimits();
     return {
       width: clamp(Math.round(savedWindowSize.width), min.width, max.width),
       height: clamp(Math.round(savedWindowSize.height), min.height, max.height),
@@ -199,12 +226,7 @@ export function nearestArea(rect: Rect, areas: Rect[]): Rect | undefined {
  * straddling two displays) it is clamped into the display it overlaps most.
  * `margin` is the visible-surface margin from the work-area edge.
  */
-export function recoverRect(
-  rect: Rect,
-  workAreas: Rect[],
-  margin = 0,
-  inset = SHADOW_INSET,
-): Rect {
+export function recoverRect(rect: Rect, workAreas: Rect[], margin = 0, inset = SHADOW_INSET): Rect {
   if (workAreas.length === 0) return rect;
   const inflated = workAreas.map((a) => inflateRect(a, inset));
   if (inflated.some((a) => isRectFullyVisible(rect, a))) return rect;
@@ -324,8 +346,24 @@ export function snapRectToArea(rect: Rect, workArea: Rect, opts: SnapOptions = {
   const threshold = opts.threshold ?? 18;
   const margin = opts.margin ?? 12;
   const inset = opts.inset ?? SHADOW_INSET;
-  const [x, sx] = snapAxis(rect.x, rect.width, workArea.x, workArea.width, inset, margin, threshold);
-  const [y, sy] = snapAxis(rect.y, rect.height, workArea.y, workArea.height, inset, margin, threshold);
+  const [x, sx] = snapAxis(
+    rect.x,
+    rect.width,
+    workArea.x,
+    workArea.width,
+    inset,
+    margin,
+    threshold,
+  );
+  const [y, sy] = snapAxis(
+    rect.y,
+    rect.height,
+    workArea.y,
+    workArea.height,
+    inset,
+    margin,
+    threshold,
+  );
   return {
     rect: { ...rect, x, y },
     edgeX: sx === 'start' ? 'left' : sx === 'end' ? 'right' : null,

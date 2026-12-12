@@ -122,6 +122,30 @@ describe('real Office round trip', () => {
     },
   );
 
+  run(
+    'PowerPoint creates and reopens an independently verified presentation',
+    { timeout: 180_000 },
+    async () => {
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, 'igris-powerpoint-' + Date.now() + '.pptx');
+      const skill = new OfficeSkill({ mockMode: false });
+      try {
+        const result = await skill.execute('createPowerPoint', {
+          filePath: file,
+          slides: [
+            { title: 'IGRIS acceptance', bullets: ['Verified content'] },
+            { title: 'Second slide', bullets: ['Local only'] },
+          ],
+        });
+        expect(result.success, result.error).toBe(true);
+        expect(result.data).toMatchObject({ slidesCount: 2, verified: true, reopened: true });
+        expect(readFileSync(file).subarray(0, 4).toString('hex')).toBe('504b0304');
+      } finally {
+        rmSync(file, { force: true });
+      }
+    },
+  );
+
   run('reads a .docx written by Word itself', { timeout: 120_000 }, () => {
     mkdirSync(dir, { recursive: true });
     const file = join(dir, 'word-written.docx');

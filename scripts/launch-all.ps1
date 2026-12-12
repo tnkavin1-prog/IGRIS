@@ -1,4 +1,4 @@
-# Master launcher for Project Gematron Autonomous AI System
+# Master launcher for Project IGRIS Autonomous AI System
 # Starts OpenCode Daemon (4096), Local Bridge Server (47821), and launches Electron Floating HUD.
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +10,7 @@ if (-not (Test-Path "$repoRoot\logs")) {
 }
 
 Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host "  PROJECT GEMATRON - MASTER SYSTEM LAUNCHER             " -ForegroundColor White
+Write-Host "  PROJECT IGRIS - MASTER SYSTEM LAUNCHER             " -ForegroundColor White
 Write-Host "  Storage: $repoRoot                    " -ForegroundColor Gray
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host ""
@@ -138,7 +138,7 @@ if ($needsLaunch) {
 
 Write-Host ""
 Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host "  Gematron is ready!" -ForegroundColor Green
+Write-Host "  IGRIS is ready!" -ForegroundColor Green
 Write-Host "  * Floating window is on screen." -ForegroundColor White
 Write-Host "  * Press Alt+G in Chrome or use context menu 'Ask Gemini'." -ForegroundColor White
 Write-Host "  * System Tray icon is active in taskbar." -ForegroundColor White

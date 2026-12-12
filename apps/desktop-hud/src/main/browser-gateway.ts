@@ -12,8 +12,10 @@
  * the original result instead of producing extra tabs.
  */
 
-import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { ChromeLauncher } from './chrome-launcher.js';
+import { spawnGuiDetached } from './gui-launch.js';
 import type { CDPClient } from './cdp-client.js';
 import type { AppManagerService } from './app-manager.js';
 import type { NativeInputService } from './native-input.js';
@@ -36,7 +38,13 @@ export interface OpenTabResult extends Record<string, unknown> {
   dedupNote?: string;
 }
 
+export type ChromeRecoveryResult =
+  | { status: 'absent' }
+  | { status: 'blocked'; error: string }
+  | { status: 'recovered'; hwnd: number; pid: number; windowTitle: string };
+
 export interface BrowserGatewayDeps {
+  recoverHiddenChrome?: () => Promise<ChromeRecoveryResult>;
   cdpClient: CDPClient;
   appManager: AppManagerService;
   nativeInput: NativeInputService;
@@ -44,10 +52,62 @@ export interface BrowserGatewayDeps {
   sleep?: (ms: number) => Promise<void>;
   isDebugPortAlive?: () => Promise<boolean>;
   resolveChromeExe?: () => Promise<string | null>;
+  /** Last-used normal-profile directory, e.g. `Profile 2`. */
+  resolveChromeProfile?: () => Promise<string | null>;
   spawnImpl?: (exe: string, args: string[]) => void;
 }
 
 export const NEW_TAB_URL = 'chrome://newtab/';
+
+/** Title of Chrome's "Who's using Chrome?" profile picker window. */
+const CHROME_PROFILE_PICKER_TITLE = 'google chrome';
+
+/**
+ * Chrome's picker is a Chrome_WidgetWin_1 window titled exactly "Google
+ * Chrome". It is not a browser window: Ctrl+T/Ctrl+L do nothing there, and a
+ * bare chrome.exe launch hands off to it instead of opening a real window.
+ */
+export function isChromeProfilePicker(window: WindowItem): boolean {
+  return (
+    window.processName.toLowerCase() === 'chrome' &&
+    window.title.trim().toLowerCase() === CHROME_PROFILE_PICKER_TITLE
+  );
+}
+
+/** Validate a profile directory name before putting it on a command line. */
+export function isSafeChromeProfileDirectory(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 128) return false;
+  if (value !== value.trim()) return false;
+  if (/[\\/:*?"<>|]/.test(value)) return false;
+  for (const char of value) {
+    if ((char.codePointAt(0) ?? 0) < 0x20) return false;
+  }
+  return true;
+}
+
+/**
+ * Read the user's last-used Chrome profile from `Local State`.
+ *
+ * Launching with `--profile-directory` skips the profile picker. That picker
+ * is the reason a launch could "open" Chrome without ever producing a usable
+ * browser window: the first bare launch shows the picker (when "Show on
+ * startup" is enabled), and every later launch only re-focuses it.
+ */
+export async function readChromeLastUsedProfile(
+  userDataDir: string | null = process.env.LOCALAPPDATA
+    ? join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'User Data')
+    : null,
+): Promise<string | null> {
+  if (!userDataDir) return null;
+  try {
+    const raw = await readFile(join(userDataDir, 'Local State'), 'utf8');
+    const state = JSON.parse(raw) as { profile?: { last_used?: unknown } };
+    const lastUsed = state.profile?.last_used;
+    return isSafeChromeProfileDirectory(lastUsed) ? lastUsed : null;
+  } catch {
+    return null;
+  }
+}
 
 export function normalizeBrowserUrl(raw?: string): string {
   const input = (raw ?? '').trim();
@@ -68,7 +128,9 @@ export class BrowserGateway {
   private sleep: (ms: number) => Promise<void>;
   private isDebugPortAlive: () => Promise<boolean>;
   private resolveChromeExe: () => Promise<string | null>;
+  private resolveChromeProfile: () => Promise<string | null>;
   private spawnImpl: (exe: string, args: string[]) => void;
+  private recoverHiddenChrome?: () => Promise<ChromeRecoveryResult>;
 
   private inflight = new Map<string, Promise<OpenTabResult>>();
   private recent = new Map<string, { at: number; result: OpenTabResult }>();
@@ -76,6 +138,7 @@ export class BrowserGateway {
 
   constructor(deps: BrowserGatewayDeps) {
     this.cdp = deps.cdpClient;
+    this.recoverHiddenChrome = deps.recoverHiddenChrome;
     this.apps = deps.appManager;
     this.input = deps.nativeInput;
     this.now = deps.now ?? (() => Date.now());
@@ -85,11 +148,14 @@ export class BrowserGateway {
       deps.resolveChromeExe ??
       (async () =>
         ChromeLauncher.findChromeExecutable() ?? (await ChromeLauncher.findChromeViaRegistry()));
+    this.resolveChromeProfile = deps.resolveChromeProfile ?? (() => readChromeLastUsedProfile());
     this.spawnImpl =
       deps.spawnImpl ??
       ((exe, args) => {
-        const child = spawn(exe, args, { detached: true, stdio: 'ignore' });
-        child.unref();
+        // Start-Process keeps the new browser visible even when the HUD was
+        // itself started from a hidden window station. A direct spawn would
+        // inherit SW_HIDE and create an invisible Chrome singleton.
+        spawnGuiDetached(exe, args);
       });
   }
 
@@ -113,63 +179,90 @@ export class BrowserGateway {
       }
 
       const win = await this.findPreferredChromeWindow();
-      if (win) {
-        const focused = await this.apps.focusWindow(win.hwnd ?? win.title);
-        if (!focused) {
-          return {
-            success: false,
-            url,
-            strategy: 'ui-attach',
-            error: 'Chrome window exists but could not be focused.',
-          };
-        }
-        if (!(await this.input.sendHotkey('Ctrl+L'))) {
-          return {
-            success: false,
-            url,
-            strategy: 'ui-attach',
-            verified: false,
-            windowTitle: win.title,
-            error:
-              'Chrome could not acknowledge the address-bar shortcut. Navigation was not retried.',
-          };
-        }
-        if (!(await this.input.typeText(url))) {
-          return {
-            success: false,
-            url,
-            strategy: 'ui-attach',
-            verified: false,
-            windowTitle: win.title,
-            error:
-              'The address bar was focused, but the URL could not be entered. Check Chrome before retrying.',
-          };
-        }
-        if (!(await this.input.sendHotkey('Enter'))) {
-          return {
-            success: false,
-            url,
-            strategy: 'ui-attach',
-            verified: false,
-            windowTitle: win.title,
-            error:
-              'The URL was entered, but Enter could not be sent. Check Chrome before retrying.',
-          };
-        }
+      if (win) return this.navigateExistingWindow(win, url);
+
+      // A hidden Chrome singleton cannot be navigated through the window list,
+      // and launching another process would hand off to the same invisible
+      // browser. Restore it first; never spawn a duplicate.
+      const recovery = await this.tryRecoverHiddenChrome();
+      if (recovery.status === 'blocked') {
         return {
-          success: true,
+          success: false,
           url,
           strategy: 'ui-attach',
           verified: false,
-          verification: 'input-acknowledged',
-          windowTitle: win.title,
-          message:
-            'Navigation keystrokes were acknowledged by the existing Chrome window; page navigation was not independently verified.',
+          error: recovery.error,
+        };
+      }
+      if (recovery.status === 'recovered') {
+        const recoveredWindow = await this.findPreferredChromeWindow().catch(() => null);
+        if (recoveredWindow) return this.navigateExistingWindow(recoveredWindow, url);
+        return {
+          success: false,
+          url,
+          strategy: 'ui-attach',
+          verified: false,
+          error:
+            'A hidden Chrome window was restored, but it did not appear in the window list. Navigation was not attempted and no new Chrome process was launched.',
         };
       }
 
       return this.launchUserChrome(url);
     });
+  }
+
+  /** Navigate the focused tab of an existing, visible Chrome window. */
+  private async navigateExistingWindow(win: WindowItem, url: string): Promise<OpenTabResult> {
+    const focused = await this.apps.focusWindow(win.hwnd ?? win.title);
+    if (!focused) {
+      return {
+        success: false,
+        url,
+        strategy: 'ui-attach',
+        error: 'Chrome window exists but could not be focused.',
+      };
+    }
+    if (!(await this.input.sendHotkey('Ctrl+L'))) {
+      return {
+        success: false,
+        url,
+        strategy: 'ui-attach',
+        verified: false,
+        windowTitle: win.title,
+        error: 'Chrome could not acknowledge the address-bar shortcut. Navigation was not retried.',
+      };
+    }
+    if (!(await this.input.typeText(url))) {
+      return {
+        success: false,
+        url,
+        strategy: 'ui-attach',
+        verified: false,
+        windowTitle: win.title,
+        error:
+          'The address bar was focused, but the URL could not be entered. Check Chrome before retrying.',
+      };
+    }
+    if (!(await this.input.sendHotkey('Enter'))) {
+      return {
+        success: false,
+        url,
+        strategy: 'ui-attach',
+        verified: false,
+        windowTitle: win.title,
+        error: 'The URL was entered, but Enter could not be sent. Check Chrome before retrying.',
+      };
+    }
+    return {
+      success: true,
+      url,
+      strategy: 'ui-attach',
+      verified: false,
+      verification: 'input-acknowledged',
+      windowTitle: win.title,
+      message:
+        'Navigation keystrokes were acknowledged by the existing Chrome window; page navigation was not independently verified.',
+    };
   }
 
   /** Bring Chrome to the foreground without creating any tab; launch if absent. */
@@ -190,6 +283,45 @@ export class BrowserGateway {
           ...(ok ? {} : { error: 'Chrome window could not be focused.' }),
         };
       }
+      // The regular window list intentionally omits hidden windows. Recover an
+      // existing browser before spawning another process in its normal profile.
+      const recovery = await this.tryRecoverHiddenChrome();
+      if (
+        recovery.status === 'recovered' &&
+        Number.isSafeInteger(recovery.hwnd) &&
+        recovery.hwnd > 0 &&
+        Number.isSafeInteger(recovery.pid) &&
+        recovery.pid > 0 &&
+        recovery.windowTitle
+      ) {
+        return {
+          success: true,
+          verified: true,
+          url: '',
+          strategy: 'ui-attach',
+          verification: 'window',
+          windowTitle: recovery.windowTitle,
+          message: 'Restored the existing hidden Chrome window without restarting Chrome.',
+        };
+      }
+      if (recovery.status === 'blocked') {
+        return {
+          success: false,
+          verified: false,
+          url: '',
+          strategy: 'ui-attach',
+          error: recovery.error,
+        };
+      }
+      if (recovery.status === 'recovered') {
+        return {
+          success: false,
+          verified: false,
+          url: '',
+          strategy: 'ui-attach',
+          error: 'Chrome recovery reported a window that did not look like a real Chrome window.',
+        };
+      }
       return this.launchUserChrome(NEW_TAB_URL);
     });
   }
@@ -206,7 +338,13 @@ export class BrowserGateway {
           const active = await this.cdp.getActiveTab();
           if (active) {
             const ok = await this.cdp.closeTab(active.id);
-            return { success: ok, url: active.url, strategy: 'cdp', tabId: active.id, verified: ok };
+            return {
+              success: ok,
+              url: active.url,
+              strategy: 'cdp',
+              tabId: active.id,
+              verified: ok,
+            };
           }
         } catch {
           // Fall through to UI attach
@@ -281,18 +419,79 @@ export class BrowserGateway {
     }
 
     const win = await this.findPreferredChromeWindow();
-    if (win) {
-      const focused = await this.apps.focusWindow(win.hwnd ?? win.title);
-      if (!focused) {
-        return {
-          success: false,
-          url,
-          strategy: 'ui-attach',
-          error: 'Chrome window exists but could not be focused.',
-        };
-      }
-      const beforeTabCount = await this.getChromeTabCount(win.title);
-      if (!(await this.input.sendHotkey('Ctrl+T'))) {
+    if (win) return this.attachNewTabToWindow(win, url);
+
+    // Chrome may still be running with its only main window hidden (for
+    // example after a launch that inherited a hidden startup state). The
+    // window list cannot see it, so restore it first. Never spawn a second
+    // browser while a recoverable instance exists.
+    const recovery = await this.tryRecoverHiddenChrome();
+    if (recovery.status === 'blocked') {
+      return {
+        success: false,
+        url,
+        strategy: 'ui-attach',
+        verified: false,
+        error: recovery.error,
+      };
+    }
+    if (recovery.status === 'recovered') {
+      const recoveredWindow = await this.findPreferredChromeWindow().catch(() => null);
+      if (recoveredWindow) return this.attachNewTabToWindow(recoveredWindow, url);
+      return {
+        success: false,
+        url,
+        strategy: 'ui-attach',
+        verified: false,
+        error:
+          'A hidden Chrome window was restored, but it did not appear in the window list. No new Chrome process was launched.',
+      };
+    }
+
+    return this.launchUserChrome(url);
+  }
+
+  /** Open one tab in an existing visible Chrome window via Ctrl+T. */
+  private async attachNewTabToWindow(win: WindowItem, url: string): Promise<OpenTabResult> {
+    const focused = await this.apps.focusWindow(win.hwnd ?? win.title);
+    if (!focused) {
+      return {
+        success: false,
+        url,
+        strategy: 'ui-attach',
+        error: 'Chrome window exists but could not be focused.',
+      };
+    }
+    const beforeTabCount = await this.getChromeTabCount(win.title);
+    if (!(await this.input.sendHotkey('Ctrl+T'))) {
+      return {
+        success: false,
+        url,
+        strategy: 'ui-attach',
+        verified: false,
+        windowTitle: win.title,
+        error:
+          'Chrome could not acknowledge Ctrl+T. No new tab was confirmed and the command was not retried.',
+      };
+    }
+
+    await this.sleep(250);
+    const afterTabCount = await this.getChromeTabCount(win.title);
+    const tabCountVerified = beforeTabCount !== null && afterTabCount === beforeTabCount + 1;
+    if (beforeTabCount !== null && afterTabCount !== null && !tabCountVerified) {
+      return {
+        success: false,
+        url,
+        strategy: 'ui-attach',
+        verified: false,
+        verification: 'tab-count',
+        windowTitle: win.title,
+        error: `Ctrl+T was sent, but Chrome's tab count changed from ${beforeTabCount} to ${afterTabCount}, not exactly ${beforeTabCount + 1}. The command was not retried.`,
+      };
+    }
+
+    if (url !== NEW_TAB_URL) {
+      if (!(await this.input.typeText(url))) {
         return {
           success: false,
           url,
@@ -300,67 +499,36 @@ export class BrowserGateway {
           verified: false,
           windowTitle: win.title,
           error:
-            'Chrome could not acknowledge Ctrl+T. No new tab was confirmed and the command was not retried.',
+            'Ctrl+T was sent, but the URL could not be entered. The tab may already be open; the command was not retried.',
         };
       }
-
-      await this.sleep(250);
-      const afterTabCount = await this.getChromeTabCount(win.title);
-      const tabCountVerified = beforeTabCount !== null && afterTabCount === beforeTabCount + 1;
-      if (beforeTabCount !== null && afterTabCount !== null && !tabCountVerified) {
+      if (!(await this.input.sendHotkey('Enter'))) {
         return {
           success: false,
           url,
           strategy: 'ui-attach',
           verified: false,
-          verification: 'tab-count',
           windowTitle: win.title,
-          error: `Ctrl+T was sent, but Chrome's tab count changed from ${beforeTabCount} to ${afterTabCount}, not exactly ${beforeTabCount + 1}. The command was not retried.`,
+          error:
+            'The new-tab shortcut and URL entry were sent, but Enter failed. Check Chrome before retrying; the command was not retried.',
         };
       }
-
-      if (url !== NEW_TAB_URL) {
-        if (!(await this.input.typeText(url))) {
-          return {
-            success: false,
-            url,
-            strategy: 'ui-attach',
-            verified: false,
-            windowTitle: win.title,
-            error:
-              'Ctrl+T was sent, but the URL could not be entered. The tab may already be open; the command was not retried.',
-          };
-        }
-        if (!(await this.input.sendHotkey('Enter'))) {
-          return {
-            success: false,
-            url,
-            strategy: 'ui-attach',
-            verified: false,
-            windowTitle: win.title,
-            error:
-              'The new-tab shortcut and URL entry were sent, but Enter failed. Check Chrome before retrying; the command was not retried.',
-          };
-        }
-      }
-
-      const navigationRequired = url !== NEW_TAB_URL;
-      return {
-        success: true,
-        url,
-        strategy: 'ui-attach',
-        verified: tabCountVerified && !navigationRequired,
-        verification: tabCountVerified ? 'tab-count' : 'input-acknowledged',
-        windowTitle: win.title,
-        message: tabCountVerified
-          ? navigationRequired
-            ? 'Exactly one new Chrome tab was observed and navigation keystrokes were acknowledged; page loading was not independently verified.'
-            : 'Exactly one new tab was observed in the existing Chrome window.'
-          : 'Chrome acknowledged the new-tab input, but UI Automation could not independently confirm the tab count. Do not retry automatically.',
-      };
     }
 
-    return this.launchUserChrome(url);
+    const navigationRequired = url !== NEW_TAB_URL;
+    return {
+      success: true,
+      url,
+      strategy: 'ui-attach',
+      verified: tabCountVerified && !navigationRequired,
+      verification: tabCountVerified ? 'tab-count' : 'input-acknowledged',
+      windowTitle: win.title,
+      message: tabCountVerified
+        ? navigationRequired
+          ? 'Exactly one new Chrome tab was observed and navigation keystrokes were acknowledged; page loading was not independently verified.'
+          : 'Exactly one new tab was observed in the existing Chrome window.'
+        : 'Chrome acknowledged the new-tab input, but UI Automation could not independently confirm the tab count. Do not retry automatically.',
+    };
   }
 
   public async getChromeTabCount(windowTitle: string): Promise<number | null> {
@@ -379,44 +547,136 @@ export class BrowserGateway {
       return { success: false, url, strategy: 'launch', error: 'Chrome executable not found.' };
     }
 
+    // `--profile-directory` bypasses the "Who's using Chrome?" picker. Without
+    // it, a bare launch only opens the picker when "Show on startup" is on, and
+    // the launcher then waits forever for a browser window that never appears.
+    const profile = await this.resolveChromeProfile().catch(() => null);
+    const args = [...(profile ? [`--profile-directory=${profile}`] : []), '--new-window', url];
+
     try {
-      this.spawnImpl(exe, url === NEW_TAB_URL ? [] : [url]);
+      this.spawnImpl(exe, args);
     } catch (err) {
       return { success: false, url, strategy: 'launch', error: (err as Error).message };
     }
 
-    const deadline = this.now() + 15000;
+    // Cold start can take well over 15 seconds on slower machines, and Chrome's
+    // main window may appear without a title before the new-tab page loads.
+    // Accept an untitled Chrome window while waiting, then confirm it reaches
+    // the foreground before declaring success.
+    const startedAt = this.now();
+    const deadline = startedAt + 25000;
+    let recoveryAttempted = false;
     while (this.now() < deadline) {
       await this.sleep(500);
-      const win = await this.findPreferredChromeWindow();
-      if (win) {
-        await this.apps.focusWindow(win.hwnd ?? win.title).catch(() => undefined);
-        return {
-          success: true,
-          url,
-          strategy: 'launch',
-          verified: true,
-          windowTitle: win.title,
-          message: 'Chrome was not running; launched it once with your normal profile.',
-        };
+      const win = await this.findPreferredChromeWindow(false);
+      if (!win) {
+        // A newly spawned Chrome may have handed off to an existing hidden
+        // singleton (background mode, previous invisible launch). Try one
+        // recovery after a short grace period; never keep waiting blindly and
+        // never spawn a second process.
+        if (!recoveryAttempted && this.now() - startedAt >= 6000) {
+          recoveryAttempted = true;
+          const recovery = await this.tryRecoverHiddenChrome();
+          if (recovery.status === 'blocked') {
+            return {
+              success: false,
+              url,
+              strategy: 'launch',
+              verified: false,
+              error: recovery.error,
+            };
+          }
+          if (recovery.status === 'recovered') {
+            const recoveredWindow = await this.findPreferredChromeWindow().catch(() => null);
+            if (recoveredWindow) {
+              const attached = await this.attachNewTabToWindow(recoveredWindow, url);
+              return {
+                ...attached,
+                strategy: 'ui-attach',
+                message:
+                  `Restored an existing hidden Chrome window instead of starting a second browser. ${attached.message ?? ''}`.trim(),
+              };
+            }
+          }
+        }
+        continue;
       }
+      const focused = await this.apps.focusWindow(win.hwnd);
+      if (!focused) continue;
+      // Give the new-tab page a moment to populate the title.
+      let title = win.title.trim();
+      for (let i = 0; i < 10 && !title; i++) {
+        await this.sleep(500);
+        const fresh = await this.apps.listRunningWindows().catch(() => [] as WindowItem[]);
+        const updated = fresh.find((w) => w.hwnd === win.hwnd);
+        title = (updated?.title ?? '').trim();
+      }
+      await this.sleep(350);
+      const confirmed = await this.apps.listRunningWindows();
+      if (
+        !confirmed.some(
+          (w) =>
+            w.hwnd === win.hwnd &&
+            w.pid === win.pid &&
+            w.isVisible &&
+            !w.isIconic &&
+            w.processName.toLowerCase() === 'chrome',
+        )
+      )
+        continue;
+      return {
+        success: true,
+        url,
+        strategy: 'launch',
+        verified: true,
+        windowTitle: title || win.title,
+        message: 'Chrome was not running; launched it once in your last-used profile.',
+      };
     }
     return {
       success: false,
       url,
       strategy: 'launch',
-      error: 'Chrome was started but no window appeared within 15 seconds.',
+      verified: false,
+      error:
+        'Chrome was started, but no visible browser window appeared within 25 seconds. No second Chrome process was launched. If Chrome is showing its profile picker, choose a profile once or turn off "Show on startup", then retry.',
     };
   }
 
-  /** Prefer the user's normal-profile Chrome over any debug-profile instance. */
-  public async findPreferredChromeWindow(): Promise<WindowItem | null> {
+  /**
+   * Ask the native bridge to restore a hidden Chrome main window.
+   *
+   * Returns `absent` when no recovery callback is wired (tests, non-Windows),
+   * `blocked` when the native helper could not prove a unique safe target, and
+   * `recovered` only when visibility and focus were verified.
+   */
+  private async tryRecoverHiddenChrome(): Promise<ChromeRecoveryResult> {
+    if (!this.recoverHiddenChrome) return { status: 'absent' };
+    try {
+      return await this.recoverHiddenChrome();
+    } catch {
+      return {
+        status: 'blocked',
+        error: 'Chrome window recovery is unavailable; no duplicate launch was attempted.',
+      };
+    }
+  }
+
+  /**
+   * Prefer the user's normal-profile Chrome over any debug-profile instance.
+   *
+   * Set `requireTitle` to false when waiting for a freshly launched Chrome:
+   * its main window can appear before the new-tab page populates a title, and
+   * rejecting empty-title windows would make cold start fail.
+   */
+  public async findPreferredChromeWindow(requireTitle = true): Promise<WindowItem | null> {
     const windows = await this.apps.listRunningWindows().catch(() => [] as WindowItem[]);
     const chromeWins = windows.filter(
       (w) =>
         w.processName.toLowerCase() === 'chrome' &&
         (w.isVisible || w.isIconic) &&
-        w.title.trim().length > 0,
+        !isChromeProfilePicker(w) &&
+        (!requireTitle || w.title.trim().length > 0),
     );
     if (chromeWins.length === 0) return null;
     const debugPids = await this.getDebugProfilePids();

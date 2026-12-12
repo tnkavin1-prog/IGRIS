@@ -91,6 +91,37 @@ afterEach(() => {
 });
 
 describe('AudioController', () => {
+  it('forwards sample-clock metadata from a real worklet envelope with monotonic offsets', async () => {
+    const mocks = installCaptureMocks();
+    const onChunk = vi.fn();
+    const controller = new AudioController(onChunk);
+    controller.setStreamId('fixture-stream');
+    await expect(controller.startCapture()).resolves.toBe(true);
+    Object.assign(mocks.context, { currentTime: 0.2 });
+    const handler = mocks.node.port.onmessage as ((event: MessageEvent<unknown>) => void) | null;
+    handler?.(
+      new MessageEvent('message', { data: { samples: new Float32Array(1000), endFrame: 1000 } }),
+    );
+    handler?.(
+      new MessageEvent('message', { data: { samples: new Float32Array(1000), endFrame: 2000 } }),
+    );
+    expect(onChunk.mock.calls[0]?.[1]).toMatchObject({
+      streamId: 'fixture-stream',
+      sequence: 0,
+      sampleOffset: 0,
+      sampleCount: 1000,
+      speaking: false,
+    });
+    expect(onChunk.mock.calls[1]?.[1]).toMatchObject({
+      sequence: 1,
+      sampleOffset: 1000,
+      sampleCount: 1000,
+    });
+    expect(onChunk.mock.calls[1]?.[1].capturedAtMs).toBeGreaterThan(
+      onChunk.mock.calls[0]?.[1].capturedAtMs,
+    );
+    controller.stopCapture();
+  });
   it('resumes capture and forwards leading and trailing silence for server VAD', async () => {
     const chunks: string[] = [];
     const track = { stop: vi.fn() };
@@ -229,6 +260,50 @@ describe('AudioController', () => {
     },
   );
 
+  it('rejects a late callback from an earlier microphone generation', async () => {
+    const previous = installCaptureMocks();
+    const onChunk = vi.fn();
+    const controller = new AudioController(onChunk);
+    await controller.startCapture();
+    const stale = previous.node.port.onmessage;
+    controller.stopCapture();
+    const current = installCaptureMocks();
+    await controller.startCapture();
+    stale?.(new MessageEvent('message', { data: new Float32Array([0.5]) }));
+    expect(onChunk).not.toHaveBeenCalled();
+    current.node.port.onmessage?.(new MessageEvent('message', { data: new Float32Array([0.5]) }));
+    expect(onChunk).toHaveBeenCalledTimes(1);
+    controller.stopCapture();
+  });
+
+  it.each([48000, 44100])(
+    'attenuates above-Nyquist capture frequencies at %i Hz while preserving speech-band audio',
+    async (sampleRate) => {
+      const measure = async (frequency: number) => {
+        const mocks = installCaptureMocks(sampleRate);
+        const chunks: string[] = [];
+        const controller = new AudioController((chunk) => chunks.push(chunk));
+        await controller.startCapture();
+        const input = Float32Array.from(
+          { length: sampleRate / 5 },
+          (_, index) => 0.5 * Math.sin((2 * Math.PI * frequency * index) / sampleRate),
+        );
+        for (let offset = 0; offset < input.length; offset += 128) {
+          mocks.node.port.onmessage?.(
+            new MessageEvent('message', { data: input.slice(offset, offset + 128) }),
+          );
+        }
+        controller.stopCapture();
+        const samples = chunks.flatMap(decodePcm).slice(80);
+        return Math.sqrt(
+          samples.reduce((sum, value) => sum + (value / 32768) ** 2, 0) / samples.length,
+        );
+      };
+      expect(await measure(1000)).toBeGreaterThan(0.32);
+      expect(await measure(12000)).toBeLessThan(0.025);
+    },
+  );
+
   it.each([48000, 44100])(
     'resamples %i Hz hardware input to continuous 16 kHz PCM across worklet messages',
     async (sampleRate) => {
@@ -249,10 +324,10 @@ describe('AudioController', () => {
       }
 
       const samples = chunks.flatMap(decodePcm);
-      // A streaming interpolator may retain one output sample for the next input block.
-      expect(samples.length).toBeGreaterThanOrEqual(1599);
-      expect(samples.length).toBeLessThanOrEqual(1600);
+      // The 24-input-sample FIR lookahead intentionally retains eight output samples.
+      expect(samples.length).toBe(1592);
       samples.forEach((sample, index) => {
+        if (index < 12) return; // Initial padding transient only.
         const value = (2 * index * sampleRate) / (16000 * (input.length - 1)) - 1;
         const expected = Math.trunc(value * (value < 0 ? 32768 : 32767));
         expect(Math.abs(sample - expected), `PCM sample ${index}`).toBeLessThanOrEqual(1);
@@ -403,6 +478,35 @@ describe('AudioController', () => {
     expect(nextSource.stop).toHaveBeenCalledTimes(1);
     expect(nextSource.disconnect).toHaveBeenCalledTimes(1);
     sources.slice(1).forEach((source) => expect(source.stop).toHaveBeenCalledTimes(1));
+  });
+
+  it('bounds scheduled playback and reports overflow instead of building an unlimited audio backlog', () => {
+    const context = {
+      state: 'running',
+      currentTime: 0,
+      destination: {},
+      createGain: vi.fn(() => ({ gain: { setValueAtTime: vi.fn() }, connect: vi.fn() })),
+      createBuffer: vi.fn((_c: number, length: number, rate: number) => ({
+        duration: length / rate,
+        copyToChannel: vi.fn(),
+      })),
+      createBufferSource: vi.fn(() => ({
+        buffer: null,
+        onended: null,
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+    };
+    installAudioContext(context as unknown as AudioContext);
+    const controller = new AudioController();
+    controller.onError = vi.fn();
+    const chunk = window.btoa('\0'.repeat(4800 * 2));
+    for (let i = 0; i < 160; i++) controller.playChunk(chunk);
+    expect(context.createBufferSource.mock.calls.length).toBeLessThanOrEqual(150);
+    expect(controller.onError).toHaveBeenCalledTimes(1);
+    expect(context.createBufferSource.mock.results[0]?.value.stop).toHaveBeenCalled();
   });
 
   it('unlocks playback and applies mute and volume to Gemini voice audio', async () => {

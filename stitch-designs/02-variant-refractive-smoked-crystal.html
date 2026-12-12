@@ -1,0 +1,760 @@
+<!doctype html>
+
+<html class="dark" lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <title>Gematron — Refractive Smoked Crystal HUD</title>
+    <link href="https://fonts.googleapis.com" rel="preconnect" />
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Outfit:wght@300;400;500;600;700&amp;family=Playfair+Display:ital,wght@0,600;1,400;1,600;1,700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              'on-secondary': '#462a06',
+              'on-tertiary-container': '#6d2909',
+              'tertiary-fixed-dim': '#ffb599',
+              'on-primary-fixed-variant': '#713700',
+              'on-primary-container': '#643000',
+              'secondary-fixed-dim': '#ecbe8e',
+              'inverse-on-surface': '#352f2b',
+              'on-tertiary-fixed-variant': '#783111',
+              'on-surface-variant': '#d8c2b5',
+              'inverse-primary': '#8e4e17',
+              'on-secondary-fixed': '#2c1700',
+              'inverse-surface': '#ebe0da',
+              'on-secondary-fixed-variant': '#60401b',
+              error: '#ffb4ab',
+              'primary-fixed': '#ffdcc5',
+              'error-container': '#93000a',
+              'on-error': '#690005',
+              'surface-container-low': '#201b17',
+              'primary-fixed-dim': '#ffb783',
+              'on-secondary-container': '#daad7e',
+              'surface-container-lowest': '#120d0a',
+              'on-primary-fixed': '#301400',
+              'surface-container-high': '#2e2925',
+              surface: '#17130f',
+              'on-primary': '#4f2500',
+              'secondary-fixed': '#ffdcbb',
+              'surface-tint': '#ffb783',
+              'secondary-container': '#60401b',
+              'on-tertiary-fixed': '#370e00',
+              'surface-bright': '#3e3833',
+              'tertiary-fixed': '#ffdbce',
+              'on-tertiary': '#5a1c00',
+              'tertiary-container': '#f39069',
+              'surface-container': '#241f1b',
+              'on-background': '#ebe0da',
+              'surface-dim': '#17130f',
+              background: '#17130f',
+              tertiary: '#ffb599',
+              outline: '#a08d81',
+              'on-error-container': '#ffdad6',
+              'primary-container': '#e8975a',
+              'on-surface': '#ebe0da',
+              secondary: '#ecbe8e',
+              'surface-container-highest': '#39342f',
+              'surface-variant': '#39342f',
+              primary: '#ffb783',
+              'outline-variant': '#53443a',
+            },
+            borderRadius: {
+              DEFAULT: '0.25rem',
+              lg: '0.5rem',
+              xl: '0.75rem',
+              full: '9999px',
+            },
+            spacing: {},
+            fontFamily: {
+              headline: ['Playfair Display'],
+              display: ['Playfair Display'],
+              body: ['Outfit'],
+              label: ['JetBrains Mono'],
+            },
+            fontSize: {},
+          },
+        },
+      };
+    </script>
+    <style>
+      .material-symbols-outlined {
+        font-variation-settings:
+          'FILL' 0,
+          'wght' 300,
+          'GRAD' 0,
+          'opsz' 20;
+        user-select: none;
+      }
+
+      @keyframes orb-breathe {
+        0%,
+        100% {
+          transform: scale(1);
+          filter: brightness(1);
+        }
+        50% {
+          transform: scale(1.03);
+          filter: brightness(1.08);
+        }
+      }
+
+      @keyframes orbit-spin {
+        from {
+          transform: rotate(0deg);
+        }
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes orbit-spin-reverse {
+        from {
+          transform: rotate(360deg);
+        }
+        to {
+          transform: rotate(0deg);
+        }
+      }
+
+      @keyframes eq-bar {
+        0%,
+        100% {
+          height: 22%;
+          opacity: 0.45;
+        }
+        50% {
+          height: 85%;
+          opacity: 0.95;
+        }
+      }
+
+      .orb-3d {
+        background: radial-gradient(
+          circle at 32% 28%,
+          #ffcf9e 0%,
+          #e8975a 38%,
+          #8e4e17 76%,
+          #301400 100%
+        );
+        box-shadow:
+          inset 0 2px 6px rgba(255, 207, 158, 0.85),
+          inset 0 -6px 12px rgba(48, 20, 0, 0.85),
+          0 0 32px rgba(232, 151, 90, 0.42),
+          0 8px 20px rgba(13, 9, 6, 0.7);
+      }
+
+      .orb-3d-small {
+        background: radial-gradient(
+          circle at 30% 25%,
+          #ffcf9e 0%,
+          #e8975a 42%,
+          #713700 85%,
+          #2c1700 100%
+        );
+        box-shadow:
+          inset 0 1px 3px rgba(255, 207, 158, 0.85),
+          0 0 14px rgba(232, 151, 90, 0.4);
+      }
+
+      .glass-specular-top {
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(255, 207, 158, 0.55) 35%,
+          rgba(232, 151, 90, 0.45) 65%,
+          transparent 100%
+        );
+      }
+
+      .prism-edge-top-outer {
+        background: linear-gradient(
+          90deg,
+          rgba(255, 207, 158, 0.65) 0%,
+          rgba(232, 151, 90, 0.38) 45%,
+          rgba(255, 207, 158, 0.12) 100%
+        );
+      }
+
+      .prism-edge-top-inner {
+        background: linear-gradient(
+          90deg,
+          rgba(255, 207, 158, 0.25) 0%,
+          rgba(232, 151, 90, 0.16) 55%,
+          transparent 100%
+        );
+      }
+
+      .prism-edge-left-outer {
+        background: linear-gradient(
+          180deg,
+          rgba(255, 207, 158, 0.65) 0%,
+          rgba(232, 151, 90, 0.34) 40%,
+          rgba(255, 207, 158, 0.08) 100%
+        );
+      }
+
+      .prism-edge-left-inner {
+        background: linear-gradient(
+          180deg,
+          rgba(255, 207, 158, 0.24) 0%,
+          rgba(232, 151, 90, 0.14) 50%,
+          transparent 100%
+        );
+      }
+
+      .crystal-btn-highlight {
+        box-shadow:
+          inset 0 1px 0 rgba(255, 207, 158, 0.35),
+          inset 1px 0 0 rgba(255, 207, 158, 0.18),
+          0 4px 12px rgba(13, 9, 6, 0.35);
+      }
+
+      .hud-window-shadow {
+        box-shadow:
+          0 36px 90px -12px rgba(0, 0, 0, 0.9),
+          0 0 0 1px rgba(255, 207, 158, 0.22),
+          0 0 0 2px rgba(232, 151, 90, 0.09),
+          inset 0 1px 0 rgba(255, 207, 158, 0.42),
+          inset 1px 0 0 rgba(255, 207, 158, 0.28);
+      }
+
+      .animate-orb {
+        animation: orb-breathe 4.5s ease-in-out infinite;
+      }
+
+      .animate-orbit {
+        animation: orbit-spin 16s linear infinite;
+      }
+
+      .animate-orbit-reverse {
+        animation: orbit-spin-reverse 22s linear infinite;
+      }
+
+      .listening .eq-bar-item {
+        animation: eq-bar 0.8s ease-in-out infinite;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-[#0d0906] text-[#efe3d3] font-body min-h-screen w-full flex items-center justify-center overflow-hidden relative selection:bg-[#e8975a]/30 selection:text-[#ffcf9e]"
+  >
+    <!-- Ambient Desktop Backdrop -->
+    <div class="fixed inset-0 pointer-events-none overflow-hidden">
+      <div
+        class="absolute -top-32 -left-24 w-[520px] h-[520px] rounded-full bg-[#e8975a]/15 blur-[130px]"
+      ></div>
+      <div
+        class="absolute -bottom-40 -right-24 w-[580px] h-[580px] rounded-full bg-[#ffcf9e]/10 blur-[150px]"
+      ></div>
+      <div
+        class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[480px] h-[640px] rounded-full bg-[#241a12]/40 blur-[110px]"
+      ></div>
+    </div>
+    <!-- Floating HUD Window: 440px x 680px -->
+    <main
+      class="relative w-[440px] h-[680px] rounded-[28px] bg-[#1c130d]/65 backdrop-blur-[40px] hud-window-shadow flex flex-col overflow-hidden"
+      id="gematron-hud"
+    >
+      <!-- Multi-Ring Prism Edge Refraction: Top & Left -->
+      <div
+        class="absolute top-0 left-5 right-5 h-[1.5px] prism-edge-top-outer pointer-events-none z-30"
+      ></div>
+      <div
+        class="absolute top-[3px] left-6 right-12 h-[1px] prism-edge-top-inner pointer-events-none z-30"
+      ></div>
+      <div
+        class="absolute top-5 bottom-5 left-0 w-[1.5px] prism-edge-left-outer pointer-events-none z-30"
+      ></div>
+      <div
+        class="absolute top-6 bottom-12 left-[3px] w-[1px] prism-edge-left-inner pointer-events-none z-30"
+      ></div>
+      <!-- TopNavBar -->
+      <header
+        class="bg-[#1c130d]/60 backdrop-blur-[40px] text-[#efe3d3] rounded-t-xl border-b border-[#ffcf9e]/15 shadow-lg flex flex-col z-20"
+      >
+        <div class="flex justify-between items-center w-full px-4 py-3">
+          <!-- Left Brand Anchor -->
+          <div class="flex items-center gap-2.5">
+            <div
+              class="w-10 h-10 rounded-full orb-3d-small flex items-center justify-center shrink-0 relative"
+            >
+              <div
+                class="w-2.5 h-2.5 rounded-full bg-[#ffcf9e]/90 blur-[1px] absolute top-1.5 left-2"
+              ></div>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-headline italic text-xl text-[#efe3d3] leading-none tracking-tight"
+                >Gematron</span
+              >
+              <div class="flex items-center gap-1.5 mt-1">
+                <span
+                  class="w-1.5 h-1.5 rounded-full bg-[#e8975a] shadow-[0_0_6px_rgba(232,151,90,0.9)]"
+                ></span>
+                <span
+                  class="font-label text-[9px] tracking-[0.14em] text-[#d8c2b5] uppercase"
+                  id="hud-status-text"
+                  >IDLE</span
+                >
+              </div>
+            </div>
+          </div>
+          <!-- Right 6 Compact Frosted Icon Actions -->
+          <div class="flex items-center gap-1">
+            <button
+              aria-label="Voice Input"
+              class="w-7 h-7 rounded-lg bg-[#241a12]/65 border border-[#ffcf9e]/20 crystal-btn-highlight flex items-center justify-center text-[#d8c2b5] hover:bg-[#241a12]/90 hover:text-[#ffcf9e] active:scale-95 transition-all duration-200"
+              data-icon="mic"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">mic</span>
+            </button>
+            <button
+              aria-label="Audio Spectrum"
+              class="w-7 h-7 rounded-lg bg-[#241a12]/65 border border-[#ffcf9e]/20 crystal-btn-highlight flex items-center justify-center text-[#d8c2b5] hover:bg-[#241a12]/90 hover:text-[#ffcf9e] active:scale-95 transition-all duration-200"
+              data-icon="graphic_eq"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">graphic_eq</span>
+            </button>
+            <button
+              aria-label="Tune Parameters"
+              class="w-7 h-7 rounded-lg bg-[#241a12]/65 border border-[#ffcf9e]/20 crystal-btn-highlight flex items-center justify-center text-[#d8c2b5] hover:bg-[#241a12]/90 hover:text-[#ffcf9e] active:scale-95 transition-all duration-200"
+              data-icon="tune"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">tune</span>
+            </button>
+            <button
+              aria-label="Pin Window"
+              class="w-7 h-7 rounded-lg bg-[#e8975a]/25 border border-[#ffcf9e]/45 crystal-btn-highlight flex items-center justify-center text-[#ffcf9e] shadow-[0_0_12px_rgba(232,151,90,0.32)] active:scale-95 transition-all duration-200"
+              data-icon="push_pin"
+              data-weight="fill"
+              type="button"
+            >
+              <span
+                class="material-symbols-outlined text-[15px]"
+                style="font-variation-settings: 'FILL' 1"
+                >push_pin</span
+              >
+            </button>
+            <button
+              aria-label="Minimize"
+              class="w-7 h-7 rounded-lg bg-[#241a12]/65 border border-[#ffcf9e]/20 crystal-btn-highlight flex items-center justify-center text-[#d8c2b5] hover:bg-[#241a12]/90 hover:text-[#ffcf9e] active:scale-95 transition-all duration-200"
+              data-icon="minimize"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">minimize</span>
+            </button>
+            <button
+              aria-label="Close"
+              class="w-7 h-7 rounded-lg bg-[#241a12]/65 border border-[#ffcf9e]/20 crystal-btn-highlight flex items-center justify-center text-[#d8c2b5] hover:bg-error-container/50 hover:text-error active:scale-95 transition-all duration-200"
+              data-icon="close"
+              type="button"
+            >
+              <span class="material-symbols-outlined text-[15px]">close</span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <!-- Floating Glass Capsule Sub-Header -->
+      <div class="px-3.5 pt-2.5 pb-1 z-20">
+        <div
+          class="w-full px-3 py-1.5 rounded-full bg-[#241a12]/70 backdrop-blur-[40px] border border-[#ffcf9e]/20 crystal-btn-highlight flex items-center justify-between gap-2"
+        >
+          <button
+            class="flex items-center gap-1.5 hover:opacity-90 transition-opacity group shrink-0"
+            type="button"
+          >
+            <span
+              class="w-1.5 h-1.5 rounded-full bg-[#e8975a] shadow-[0_0_6px_rgba(232,151,90,0.9)]"
+            ></span>
+            <span class="font-label text-[10px] text-[#efe3d3] tracking-wide">gemini-3.8-live</span>
+            <span
+              class="px-1.5 py-0.5 rounded bg-[#e8975a]/20 border border-[#ffcf9e]/30 font-label text-[8px] tracking-widest text-[#ffcf9e] uppercase"
+              >AGENT</span
+            >
+            <span
+              class="text-[#d8c2b5] group-hover:text-[#ffcf9e] transition-colors flex items-center"
+              data-icon="expand_more"
+            >
+              <span class="material-symbols-outlined text-[14px]">expand_more</span>
+            </span>
+          </button>
+          <div class="flex items-center gap-1.5 overflow-hidden">
+            <div
+              class="px-2 py-0.5 rounded-full bg-[#1c130d]/80 border border-[#ffcf9e]/15 flex items-center gap-1 shrink-0"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-[#a08d81]"></span>
+              <span class="text-[9px] text-[#d8c2b5] font-medium">Vision on demand</span>
+            </div>
+            <div
+              class="px-2 py-0.5 rounded-full bg-[#1c130d]/80 border border-[#e8975a]/35 flex items-center gap-1 shrink-0"
+            >
+              <span
+                class="w-1.5 h-1.5 rounded-full bg-[#ffcf9e] shadow-[0_0_6px_rgba(255,207,158,0.9)]"
+              ></span>
+              <span class="text-[9px] text-[#efe3d3] font-medium">Ask first</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Main Body: SideNavBar + Content Canvas -->
+      <div class="flex flex-1 min-h-0 relative">
+        <!-- SideNavBar (56px) -->
+        <aside
+          class="bg-[#0d0906]/55 backdrop-blur-[40px] font-body text-[#efe3d3] rounded-bl-xl border-r border-[#ffcf9e]/15 shadow-md flex flex-col items-center justify-between w-14 py-3.5 h-full shrink-0 z-10"
+        >
+          <nav
+            aria-label="Primary Navigation"
+            class="flex flex-col items-center gap-2 w-full px-1.5"
+          >
+            <button
+              class="w-full py-2 rounded-xl bg-[#e8975a]/20 border border-[#ffcf9e]/35 crystal-btn-highlight shadow-[0_0_14px_rgba(232,151,90,0.22)] flex flex-col items-center gap-0.5 text-[#ffcf9e] font-bold active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="chat_bubble" data-weight="fill">
+                <span
+                  class="material-symbols-outlined text-[18px]"
+                  style="font-variation-settings: 'FILL' 1"
+                  >chat_bubble</span
+                >
+              </span>
+              <span class="text-[9px] tracking-tight">Chat</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-[#d8c2b5] hover:bg-[#241a12]/70 hover:text-[#ffcf9e] active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="mic">
+                <span class="material-symbols-outlined text-[18px]">mic</span>
+              </span>
+              <span class="text-[9px] tracking-tight">Voice</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-[#d8c2b5] hover:bg-[#241a12]/70 hover:text-[#ffcf9e] active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="terminal">
+                <span class="material-symbols-outlined text-[18px]">terminal</span>
+              </span>
+              <span class="text-[9px] tracking-tight">Code</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-[#d8c2b5] hover:bg-[#241a12]/70 hover:text-[#ffcf9e] active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="folder_open">
+                <span class="material-symbols-outlined text-[18px]">folder_open</span>
+              </span>
+              <span class="text-[9px] tracking-tight">Files</span>
+            </button>
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-[#d8c2b5] hover:bg-[#241a12]/70 hover:text-[#ffcf9e] active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="history">
+                <span class="material-symbols-outlined text-[18px]">history</span>
+              </span>
+              <span class="text-[9px] tracking-tight">History</span>
+            </button>
+          </nav>
+          <!-- Footer Settings -->
+          <div class="w-full px-1.5">
+            <button
+              class="w-full py-2 rounded-xl flex flex-col items-center gap-0.5 text-[#d8c2b5] hover:bg-[#241a12]/70 hover:text-[#ffcf9e] active:scale-95 transition-all duration-200"
+              type="button"
+            >
+              <span class="flex items-center" data-icon="settings">
+                <span class="material-symbols-outlined text-[18px]">settings</span>
+              </span>
+              <span class="text-[9px] tracking-tight">Settings</span>
+            </button>
+          </div>
+        </aside>
+        <!-- Main Workspace -->
+        <section class="flex-1 flex flex-col min-w-0 px-3.5 py-2.5 gap-2.5 overflow-y-auto">
+          <!-- Telemetry Strip -->
+          <div class="flex items-center justify-between px-1">
+            <span class="font-label text-[9px] text-[#a08d81] tracking-[0.12em] uppercase"
+              >CRYSTAL REFRACTION · ACTIVE</span
+            >
+            <span class="font-label text-[9px] text-[#a08d81] tracking-tight shrink-0"
+              >CPU 12% · RAM 44%</span
+            >
+          </div>
+          <!-- Hero Voice Interface Deck Card -->
+          <div
+            class="relative rounded-2xl bg-[#241a12]/65 backdrop-blur-[40px] border border-[#ffcf9e]/25 crystal-btn-highlight shadow-xl p-3.5 overflow-hidden"
+            id="voice-deck"
+          >
+            <div
+              class="absolute top-0 left-4 right-4 h-[1px] glass-specular-top pointer-events-none"
+            ></div>
+            <div
+              class="absolute top-0 left-0 w-3 h-3 border-t border-l border-[#ffcf9e]/50 rounded-tl-2xl pointer-events-none"
+            ></div>
+            <div
+              class="absolute -left-6 -top-6 w-32 h-32 rounded-full bg-[#e8975a]/15 blur-2xl pointer-events-none"
+            ></div>
+            <div class="flex items-center justify-between gap-3 relative z-10">
+              <!-- Left: 3D Orb + Copy -->
+              <div class="flex items-center gap-3.5">
+                <button
+                  aria-label="Activate Voice Interface"
+                  class="relative w-16 h-16 shrink-0 flex items-center justify-center group focus:outline-none"
+                  id="hero-orb-btn"
+                  type="button"
+                >
+                  <div
+                    class="absolute inset-0 rounded-full border border-[#ffcf9e]/30 animate-orbit"
+                  ></div>
+                  <div
+                    class="absolute inset-1.5 rounded-full border border-dashed border-[#e8975a]/30 animate-orbit-reverse"
+                  ></div>
+                  <div
+                    class="w-12 h-12 rounded-full orb-3d animate-orb flex items-center justify-center group-hover:scale-105 group-active:scale-95 transition-transform relative"
+                  >
+                    <div
+                      class="w-3 h-1.5 rounded-full bg-[#ffcf9e]/70 blur-[1px] absolute top-1.5 left-2.5 -rotate-12"
+                    ></div>
+                    <span class="text-[#301400] flex items-center" data-icon="mic">
+                      <span class="material-symbols-outlined text-[20px]">mic</span>
+                    </span>
+                  </div>
+                </button>
+                <div class="flex flex-col">
+                  <div class="flex items-center gap-1.5 mb-0.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#e8975a]"></span>
+                    <span
+                      class="font-label text-[9px] tracking-[0.12em] text-[#ffcf9e] uppercase"
+                      id="deck-eyebrow"
+                      >VOICE INTERFACE / IDLE</span
+                    >
+                  </div>
+                  <h1 class="text-base font-semibold text-[#efe3d3] tracking-tight leading-snug">
+                    At your command.
+                  </h1>
+                  <p class="text-[11px] text-[#d8c2b5] leading-tight mt-0.5">
+                    Tap the orb to speak, or type a message below.
+                  </p>
+                </div>
+              </div>
+              <!-- Right: 12-Bar Minimal Audio Visualizer -->
+              <div
+                aria-hidden="true"
+                class="flex items-center gap-[3px] h-10 px-1 shrink-0"
+                id="audio-visualizer"
+              >
+                <span class="eq-bar-item w-[2px] h-2 rounded-full bg-[#ffcf9e]/45"></span>
+                <span
+                  class="eq-bar-item w-[2px] h-3.5 rounded-full bg-[#ffcf9e]/55"
+                  style="animation-delay: 0.1s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-5 rounded-full bg-[#ffcf9e]/70"
+                  style="animation-delay: 0.2s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-3 rounded-full bg-[#ffcf9e]/50"
+                  style="animation-delay: 0.3s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-7 rounded-full bg-[#ffcf9e]/85"
+                  style="animation-delay: 0.15s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-4 rounded-full bg-[#ffcf9e]/60"
+                  style="animation-delay: 0.25s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-8 rounded-full bg-[#ffcf9e]/95"
+                  style="animation-delay: 0.05s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-4.5 rounded-full bg-[#ffcf9e]/65"
+                  style="animation-delay: 0.35s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-6 rounded-full bg-[#ffcf9e]/80"
+                  style="animation-delay: 0.18s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-3 rounded-full bg-[#ffcf9e]/55"
+                  style="animation-delay: 0.28s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-4 rounded-full bg-[#ffcf9e]/65"
+                  style="animation-delay: 0.12s"
+                ></span>
+                <span
+                  class="eq-bar-item w-[2px] h-2 rounded-full bg-[#ffcf9e]/45"
+                  style="animation-delay: 0.22s"
+                ></span>
+              </div>
+            </div>
+          </div>
+          <!-- Conversation Stage -->
+          <div
+            class="relative flex-1 rounded-2xl bg-[#0d0906]/45 border border-[#ffcf9e]/15 backdrop-blur-[40px] flex flex-col items-center justify-center text-center px-4 py-6 min-h-[140px]"
+            id="conversation-stage"
+          >
+            <div
+              class="absolute top-0 left-0 w-3 h-3 border-t border-l border-[#ffcf9e]/35 rounded-tl-2xl pointer-events-none"
+            ></div>
+            <p class="font-label text-[10px] tracking-[0.16em] text-[#d8c2b5]/85 uppercase">
+              CONVERSATION · WAITING FOR SESSION
+            </p>
+            <p class="font-label text-[9px] tracking-[0.12em] text-[#a08d81] mt-1.5 uppercase">
+              CLICK THE ORB OR TYPE BELOW TO BEGIN
+            </p>
+            <div class="mt-4 px-3 py-1 rounded-full bg-[#1c130d]/70 border border-[#ffcf9e]/20">
+              <span class="font-label text-[9px] tracking-[0.12em] text-[#d8c2b5]/80 uppercase"
+                >GEMINI 3.8 LIVE · 16KHZ PCM · HYBRID VAD</span
+              >
+            </div>
+          </div>
+          <!-- Quick Action Chips -->
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            <button
+              class="px-2.5 py-1.5 rounded-full bg-[#241a12]/70 backdrop-blur-[40px] border border-[#ffcf9e]/20 crystal-btn-highlight hover:border-[#ffcf9e]/45 hover:bg-[#241a12]/90 flex items-center gap-1.5 shrink-0 transition-all active:scale-95"
+              type="button"
+            >
+              <span class="text-[#ffcf9e] flex items-center" data-icon="bolt">
+                <span class="material-symbols-outlined text-[13px]">bolt</span>
+              </span>
+              <span class="text-[11px] text-[#efe3d3] font-medium">Ops</span>
+            </button>
+            <button
+              class="px-2.5 py-1.5 rounded-full bg-[#241a12]/70 backdrop-blur-[40px] border border-[#ffcf9e]/20 crystal-btn-highlight hover:border-[#ffcf9e]/45 hover:bg-[#241a12]/90 flex items-center gap-1.5 shrink-0 transition-all active:scale-95"
+              type="button"
+            >
+              <span class="text-[#ffcf9e] flex items-center" data-icon="hub">
+                <span class="material-symbols-outlined text-[13px]">hub</span>
+              </span>
+              <span class="text-[11px] text-[#efe3d3] font-medium">Ask all models</span>
+            </button>
+            <button
+              class="px-2.5 py-1.5 rounded-full bg-[#241a12]/70 backdrop-blur-[40px] border border-[#ffcf9e]/20 crystal-btn-highlight hover:border-[#ffcf9e]/45 hover:bg-[#241a12]/90 flex items-center gap-1.5 shrink-0 transition-all active:scale-95"
+              type="button"
+            >
+              <span class="text-[#ffcf9e] flex items-center" data-icon="summarize">
+                <span class="material-symbols-outlined text-[13px]">summarize</span>
+              </span>
+              <span class="text-[11px] text-[#efe3d3] font-medium">Summarize screen</span>
+            </button>
+          </div>
+          <!-- Bottom Composer -->
+          <div class="flex flex-col gap-2 pt-0.5">
+            <div class="flex items-center gap-2">
+              <!-- Recessed Frosted Input Capsule -->
+              <div
+                class="flex-1 h-10 rounded-full bg-[#0d0906]/70 backdrop-blur-[40px] border border-[#ffcf9e]/20 focus-within:border-[#ffcf9e]/50 px-3 flex items-center gap-2 shadow-inner transition-colors"
+              >
+                <button
+                  aria-label="Attach Screen"
+                  class="text-[#d8c2b5] hover:text-[#ffcf9e] transition-colors flex items-center"
+                  type="button"
+                >
+                  <span class="flex items-center" data-icon="attach_file">
+                    <span class="material-symbols-outlined text-[16px]">attach_file</span>
+                  </span>
+                </button>
+                <input
+                  class="w-full bg-transparent border-none p-0 text-xs text-[#efe3d3] placeholder:text-[#a08d81] focus:ring-0"
+                  id="composer-input"
+                  placeholder='Say "Hey Gematron" or type…'
+                  type="text"
+                />
+                <button
+                  aria-label="Send Message"
+                  class="text-[#d8c2b5] hover:text-[#ffcf9e] transition-colors flex items-center"
+                  id="send-btn"
+                  type="button"
+                >
+                  <span class="flex items-center" data-icon="send">
+                    <span class="material-symbols-outlined text-[16px]">send</span>
+                  </span>
+                </button>
+              </div>
+              <!-- 3D Copper Voice Mic Orb Button -->
+              <button
+                aria-label="Voice Mic"
+                class="w-10 h-10 rounded-full orb-3d-small flex items-center justify-center text-[#301400] hover:scale-105 active:scale-95 transition-transform shrink-0"
+                id="mic-orb-btn"
+                type="button"
+              >
+                <span class="flex items-center" data-icon="mic">
+                  <span class="material-symbols-outlined text-[18px]">mic</span>
+                </span>
+              </button>
+              <!-- Rounded Frosted Stop Button -->
+              <button
+                aria-label="Stop"
+                class="w-10 h-10 rounded-full bg-[#241a12]/75 backdrop-blur-[40px] border border-[#ffcf9e]/20 crystal-btn-highlight flex items-center justify-center text-[#d8c2b5] hover:text-error hover:border-error/40 active:scale-95 transition-all shrink-0"
+                id="stop-btn"
+                type="button"
+              >
+                <span class="flex items-center" data-icon="stop">
+                  <span class="material-symbols-outlined text-[18px]">stop</span>
+                </span>
+              </button>
+            </div>
+            <!-- Subtle Mono Footer -->
+            <div class="flex items-center justify-between px-1">
+              <div class="flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#e8975a]"></span>
+                <span class="font-label text-[9px] tracking-[0.12em] text-[#a08d81] uppercase"
+                  >GEMATRON / VOICE &amp; TEXT</span
+                >
+              </div>
+              <span class="font-label text-[9px] text-[#a08d81]/80">Enter send · Esc stop</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <script>
+      (function () {
+        const heroOrb = document.getElementById('hero-orb-btn');
+        const micOrb = document.getElementById('mic-orb-btn');
+        const stopBtn = document.getElementById('stop-btn');
+        const visualizer = document.getElementById('audio-visualizer');
+        const hudStatus = document.getElementById('hud-status-text');
+        const deckEyebrow = document.getElementById('deck-eyebrow');
+        let isListening = false;
+
+        function setListening(state) {
+          isListening = state;
+          if (isListening) {
+            visualizer.classList.add('listening');
+            hudStatus.textContent = 'LISTENING';
+            deckEyebrow.textContent = 'VOICE INTERFACE / LISTENING';
+          } else {
+            visualizer.classList.remove('listening');
+            hudStatus.textContent = 'IDLE';
+            deckEyebrow.textContent = 'VOICE INTERFACE / IDLE';
+          }
+        }
+
+        heroOrb.addEventListener('click', () => setListening(!isListening));
+        micOrb.addEventListener('click', () => setListening(!isListening));
+        stopBtn.addEventListener('click', () => setListening(false));
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') setListening(false);
+        });
+      })();
+    </script>
+  </body>
+</html>

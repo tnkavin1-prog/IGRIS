@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import type { VisualBlackboardLesson } from '../main/types.js';
 import { HudIcon } from './HudIcon.js';
+import { validateSvg } from './obsidian/svg-sanitize.js';
 
 export interface VisualBlackboardProps {
   lesson: VisualBlackboardLesson | null;
@@ -143,6 +144,12 @@ export function VisualBlackboard({
   onSelectSampleLesson,
 }: VisualBlackboardProps) {
   const current: VisualBlackboardLesson = lesson || SAMPLE_LESSONS[0]!;
+  // Lesson SVG is model-generated and therefore untrusted; sanitize before it
+  // reaches innerHTML.
+  const safeSvg = useMemo(
+    () => (current.svgMarkup ? validateSvg(current.svgMarkup) : null),
+    [current.svgMarkup],
+  );
   const [activeStep, setActiveStep] = useState(0);
   const [tool, setTool] = useState<'pen' | 'eraser'>('pen');
   const [ink, setInk] = useState('#ffffff');
@@ -243,11 +250,15 @@ export function VisualBlackboard({
         </button>
       </div>
 
-      {current.svgMarkup ? (
-        <div className="boardwrap" dangerouslySetInnerHTML={{ __html: current.svgMarkup }} />
+      {safeSvg ? (
+        <div className="boardwrap" dangerouslySetInnerHTML={{ __html: safeSvg.svg }} />
+      ) : current.svgMarkup ? (
+        <div className="card" style={{ textAlign: 'center', color: 'var(--mu)' }}>
+          The generated diagram was rejected by the SVG safety check.
+        </div>
       ) : (
         <div className="card" style={{ textAlign: 'center', color: 'var(--mu)' }}>
-          No diagram yet. Ask Gematron to draw it on the blackboard.
+          No diagram yet. Ask IGRIS to draw it on the blackboard.
         </div>
       )}
 
@@ -267,7 +278,7 @@ export function VisualBlackboard({
                   )
                 }
               >
-                Explain with Gematron
+                Explain with IGRIS
               </button>
               <button className="btn sm ghost" onClick={() => void copyLatex()}>
                 Copy LaTeX

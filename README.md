@@ -1,5 +1,14 @@
 # Gemetron
 
+## IGRIS precision controls
+
+The [implementation plan](docs/superpowers/plans/2026-12-12-igris-precision.md) covers the current Windows HUD. Gemini Live can call local tools using the saved Gemini key. Explicit typed `agent:` requests use the Hydrogen planner. With the free-only verification policy, choose **Authorize Google** in Settings and provide a Desktop OAuth client configuration to verify the key project. Billing-linked or unverified projects cannot use the strict planner. Never commit key files or OAuth credentials.
+
+- Ask for a named, visible control. For example, “On the Chrome page Purple Test, click Reveal Receipt once.” Native pointer input checks the live accessible name and window. A delivered click only confirms input delivery. Check the resulting application state separately.
+- The attached browser controller checks the tab, URL, old value, stability, visibility, hit target and expected page change. It only supports changes that can be observed on the same page. Unsupported targets stop without coordinate replay.
+- Run `node scripts/smoke-browser-precision.mjs` on a development machine with Chrome installed to check browser actionability against isolated local content. The production smoke script requires a separately verified candidate and an interactive Windows desktop. It controls only a disposable test window.
+- The Windows controller monitors changes during the requested action. It does not require a local AI model, continuous video recording or another inference key.
+
 A Windows voice assistant with two separate surfaces: an Electron desktop HUD with native computer control, and a Chrome extension with its own browser agent and local token bridge.
 
 **The desktop is not hardened for unattended sensitive use.** Its loopback control API lacks authentication, shell execution has limited restrictions, and automatic approval defaults to enabled. Extension safeguards do not automatically apply to the desktop.
@@ -12,7 +21,7 @@ A Windows voice assistant with two separate surfaces: an Electron desktop HUD wi
 - Native mouse, keyboard, window management, clipboard, and UI Automation helpers.
 - Offline Windows OCR with word/line rectangles. Capture currently targets the primary display; confidence is heuristic.
 - Separate-profile Chrome CDP control, visible text targeting, React-compatible form updates, and file uploads. Frame/shadow-DOM parity remains incomplete.
-- A real vision planner observes a screenshot, proposes one action, executes once, captures again, and independently verifies. Iteration limits, cancellation, and repeated-failure stopping are enforced.
+- A real vision planner observes a screenshot, shows a short plan, moves the cursor smoothly, proposes one action, executes once, captures again, and independently verifies. Iteration limits, cancellation, repeated-failure stopping, and a separate exact-control path for semantic edits are enforced.
 - Application skills advertised according to availability; office, creative, and coding integrations require external applications/services.
 - Opt-in local "Hey Gematron" detection while idle. Wake detection and OCR run locally; foreground Live audio and vision go to Google.
 - Metadata-only, SHA-256 hash-chained audit records continue across restarts. This is tamper evidence, not immutable or authenticated storage against a privileged attacker.
@@ -45,7 +54,7 @@ Cancellation aborts pending model work and waits and releases inputs. It cannot 
 
 Development state lives under the checkout. Installed builds use `%LOCALAPPDATA%\Gemetron`; `GEMATRON_DATA_DIR` overrides writable state. Installed credentials come from that directory's `.env` or the process's `GEMINI_API_KEY`; Electron UI state lives in its `electron` subdirectory. Uninstall preserves app data.
 
-Do not commit credentials, runtime notes, logs, downloads, or Chrome profiles. The planner defaults to `gemini-2.5-flash`, overridable with `GEMINI_AGENT_MODEL`. Its screenshot and verification calls incur API usage and can disclose visible content to Google.
+Do not commit credentials, runtime notes, logs, downloads, or Chrome profiles. The vision planner defaults to `gemini-4-hydrogen`, overridable with `GEMINI_AGENT_MODEL`. Free-tier screenshot planning and verification consume quota and disclose visible content to Google; free-tier inputs may also be used to improve Google products, so avoid sensitive material. Visible sessions animate cursor travel (roughly 280–900 ms per action) and verify each step; exact semantic controls remain instantaneous.
 
 ### Installer and updates
 

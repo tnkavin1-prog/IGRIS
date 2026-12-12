@@ -28,17 +28,18 @@ Stopping/disconnecting clears capture and queued playback. Wake recognition resu
 ## Autonomous observe/act/verify loop
 
 1. Capture an observation with screenshot, windows, cursor, and physical screen bounds.
-2. Ask the configured Gemini vision model for one action, completion, or a blocked/approval decision. Screen text is untrusted evidence.
-3. Validate the action allowlist and parameters. Convert screenshot-image coordinates to physical desktop coordinates, including negative monitor origins.
-4. Execute exactly once. Mutations are not automatically retried.
-5. Capture again and ask an independent verifier whether the intended change and goal are visibly supported.
-6. Continue only within iteration/time limits. Repeated identical failed actions and consecutive unverified mutations stop the session.
+2. In a visual session, ask for a short visible plan before the first mutation.
+3. Ask the configured Gemini vision model for one action, completion, or a blocked/approval decision. Screen text is untrusted evidence.
+4. Validate the action allowlist and parameters. Convert screenshot-image coordinates to physical desktop coordinates, including negative monitor origins.
+5. Execute exactly once. Visible sessions animate cursor travel (roughly 280–900 ms, distance-aware) and pause before pressing; semantic sessions bind an exact control instead.
+6. Capture again and ask an independent verifier whether the intended change and goal are visibly supported.
+7. Continue only within iteration/time limits. Repeated identical failed actions and consecutive unverified mutations stop the session.
 
 An approval-required decision stops rather than authorizing itself; dangerous autonomous skill actions are blocked irrespective of auto-approval. This does not fix the broader direct voice-tool approval backlog.
 
 Model requests have timeouts and cancellation signals. Cancelling aborts model/wait work and releases inputs after cleanup; it cannot undo completed changes or forcibly interrupt every native call. Completion claims require fresh evidence, not just successful tool return values.
 
-The default planner model is `gemini-2.5-flash`, overridable with `GEMINI_AGENT_MODEL`. Screenshot planning and verification disclose visible content to Google and incur API costs.
+The default planner model is `gemini-4-hydrogen`, overridable with `GEMINI_AGENT_MODEL`. Free-tier screenshot planning and verification consume quota, disclose visible content to Google, and may contribute to product improvement. Avoid sensitive material.
 
 ## Browser and OCR grounding
 

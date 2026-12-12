@@ -1,14 +1,11 @@
-import { clipboard } from 'electron';
+import { clipboard, ClipboardItem } from 'electron';
 import { EventEmitter } from 'node:events';
 
 export interface ClipboardServiceOptions {
   mockMode?: boolean;
 }
 
-/**
- * OS Native Clipboard Management Service
- * Wraps Electron clipboard with robust fallbacks and in-memory mock mode for headless testing.
- */
+/** Electron 45 asynchronous OS clipboard; only explicit mock mode uses local memory. */
 export class ClipboardService extends EventEmitter {
   private mockMode: boolean;
   private mockText = '';
@@ -16,7 +13,6 @@ export class ClipboardService extends EventEmitter {
 
   constructor(options: ClipboardServiceOptions = {}) {
     super();
-    // Default to mockMode if not in Electron environment
     this.mockMode =
       options.mockMode ??
       (typeof clipboard === 'undefined' || typeof clipboard.readText !== 'function');
@@ -25,107 +21,79 @@ export class ClipboardService extends EventEmitter {
   public setMockMode(enabled: boolean): void {
     this.mockMode = enabled;
   }
-
   public get isMockMode(): boolean {
     return this.mockMode;
   }
 
-  /**
-   * Reads plain text from clipboard
-   */
-  public readText(): string {
-    if (this.mockMode) {
-      return this.mockText;
-    }
-    try {
-      return clipboard.readText();
-    } catch {
-      return this.mockText;
-    }
+  public async readText(): Promise<string> {
+    if (this.mockMode) return this.mockText;
+    return await clipboard.readText();
   }
 
-  /**
-   * Writes plain text to clipboard
-   */
-  public writeText(text: string): boolean {
+  public async writeText(text: string): Promise<boolean> {
     const val = String(text ?? '');
-    this.mockText = val;
-    if (!this.mockMode) {
-      try {
-        clipboard.writeText(val);
-      } catch {
-        // Fallback gracefully
-      }
+    try {
+      if (this.mockMode) this.mockText = val;
+      else await clipboard.writeText(val);
+    } catch {
+      return false;
     }
     this.emit('text-changed', val);
     return true;
   }
 
-  /**
-   * Checks whether clipboard currently has non-empty text
-   */
-  public hasText(): boolean {
-    const txt = this.readText();
-    return Boolean(txt && txt.trim().length > 0);
+  public async hasText(): Promise<boolean> {
+    return Boolean((await this.readText()).trim());
   }
 
-  /**
-   * Reads HTML markup from clipboard
-   */
-  public readHtml(): string {
-    if (this.mockMode) {
-      return this.mockHtml;
+  public async readHtml(): Promise<string> {
+    if (this.mockMode) return this.mockHtml;
+    for (const item of await clipboard.read()) {
+      if (item.types.includes('text/html')) return await (await item.getType('text/html')).text();
     }
-    try {
-      return clipboard.readHTML();
-    } catch {
-      return this.mockHtml;
-    }
+    return '';
   }
 
-  /**
-   * Writes HTML markup to clipboard
-   */
-  public writeHtml(html: string): boolean {
+  public async writeHtml(html: string): Promise<boolean> {
     const val = String(html ?? '');
-    this.mockHtml = val;
-    if (!this.mockMode) {
-      try {
-        clipboard.writeHTML(val);
-      } catch {
-        // Fallback gracefully
-      }
+    try {
+      if (this.mockMode) this.mockHtml = val;
+      else await clipboard.write([new ClipboardItem({ 'text/html': val })]);
+    } catch {
+      return false;
     }
     this.emit('html-changed', val);
     return true;
   }
 
-  /**
-   * Clears all clipboard content
-   */
-  public clear(): void {
-    this.mockText = '';
-    this.mockHtml = '';
-    if (!this.mockMode) {
-      try {
-        clipboard.clear();
-      } catch {
-        // Fallback gracefully
-      }
+  public async writeContent(text: string, html?: string): Promise<boolean> {
+    const val = String(text ?? '');
+    if (html === undefined) return this.writeText(val);
+    const markup = String(html);
+    try {
+      if (this.mockMode) {
+        this.mockText = val;
+        this.mockHtml = markup;
+      } else await clipboard.write([new ClipboardItem({ 'text/plain': val, 'text/html': markup })]);
+    } catch {
+      return false;
     }
+    this.emit('text-changed', val);
+    this.emit('html-changed', markup);
+    return true;
+  }
+
+  public clear(): void {
+    if (this.mockMode) {
+      this.mockText = '';
+      this.mockHtml = '';
+    } else clipboard.clear();
     this.emit('cleared');
   }
 
-  /**
-   * Direct inspection of in-memory mock buffer (for testing and verification)
-   */
   public getMockBuffer(): { text: string; html: string } {
     return { text: this.mockText, html: this.mockHtml };
   }
-
-  /**
-   * Direct setter for mock buffer
-   */
   public setMockBuffer(data: { text?: string; html?: string }): void {
     if (data.text !== undefined) this.mockText = data.text;
     if (data.html !== undefined) this.mockHtml = data.html;

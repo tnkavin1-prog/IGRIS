@@ -104,7 +104,16 @@ describe('ControlAuthService', () => {
 
 describe('classifyOrigin', () => {
   it('allowlists chrome-extension origins', () => {
-    expect(classifyOrigin('chrome-extension://abcdefghijklmnopabcdefghijklmnop')).toBe('allow');
+    expect(classifyOrigin('chrome-extension://hhbdkheccnmpbdadhhppbemcjkaimlob')).toBe('allow');
+  });
+
+  it('rejects other extension identities and malformed extension origins', () => {
+    expect(classifyOrigin('chrome-extension://pppppppppppppppppppppppppppppppp')).toBe(
+      'reject-web',
+    );
+    expect(classifyOrigin('chrome-extension://hhbdkheccnmpbdadhhppbemcjkaimlob/path')).toBe(
+      'reject-web',
+    );
   });
 
   it('rejects web origins outright', () => {

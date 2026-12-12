@@ -7,6 +7,7 @@
  * gives the agent one interface to call (`ModelProvider`) with typed failures,
  * a documented fallback order, and a single place that knows the wire format.
  */
+import { requireFreeTierProject } from './free-tier-verifier.js';
 import {
   AppError,
   PermissionError,
@@ -14,6 +15,8 @@ import {
   UnavailableError,
   ValidationError,
 } from './errors.js';
+import { awaitWithSignal } from './live-transport.js';
+import { readBoundedJson } from './bounded-http.js';
 
 export interface ModelImage {
   mimeType: string;
@@ -22,7 +25,10 @@ export interface ModelImage {
 }
 
 /** One piece of an ordered request body. */
-export type ModelContent = { type: 'text'; text: string } | { type: 'image'; image: ModelImage };
+export type ModelContent =
+  | { type: 'text'; text: string }
+  | { type: 'image'; image: ModelImage }
+  | { type: 'audio'; audio: ModelImage };
 
 export interface ModelRequest {
   /** Single-prompt convenience form. Ignored when `content` is present. */
@@ -30,6 +36,8 @@ export interface ModelRequest {
   /** Ordered text/image parts, for prompts that interleave screenshots. */
   content?: ModelContent[];
   systemInstruction?: string;
+  /** Earlier ephemeral conversation turns, never persisted by the provider adapter. */
+  history?: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>;
   /** Extra images appended after `prompt`. Ignored when `content` is present. */
   images?: ModelImage[];
   /** JSON schema; when set the provider asks for a JSON response. */
@@ -178,6 +186,8 @@ export class GeminiModelProvider implements ModelProvider {
     if (request.content && request.content.length > 0) {
       for (const part of request.content) {
         if (part.type === 'text') parts.push({ text: part.text });
+        else if (part.type === 'audio')
+          parts.push({ inlineData: { mimeType: part.audio.mimeType, data: part.audio.data } });
         else parts.push({ inlineData: { mimeType: part.image.mimeType, data: part.image.data } });
       }
     } else {
@@ -186,11 +196,17 @@ export class GeminiModelProvider implements ModelProvider {
         parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
       }
     }
+    const contents: Array<{ role: 'user' | 'model'; parts: GeminiPart[] }> = (
+      request.history ?? []
+    ).map((turn) => ({ role: turn.role, parts: [...turn.parts] }));
+    const last = contents[contents.length - 1];
+    if (last?.role === 'user') last.parts.push(...parts);
+    else contents.push({ role: 'user', parts });
     return {
       ...(request.systemInstruction
         ? { systemInstruction: { parts: [{ text: request.systemInstruction }] } }
         : {}),
-      contents: [{ role: 'user', parts }],
+      contents,
       generationConfig: {
         temperature: request.temperature ?? 0,
         ...(request.responseSchema
@@ -201,26 +217,32 @@ export class GeminiModelProvider implements ModelProvider {
   }
 
   public async generate(request: ModelRequest): Promise<ModelResult> {
+    await requireFreeTierProject(this.apiKey, request.signal);
     const timeout = AbortSignal.timeout(request.timeoutMs ?? this.timeoutMs);
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
     const url = `${this.baseUrl}/models/${encodeURIComponent(this.model)}:generateContent`;
 
     let response: Response;
     try {
-      response = await this.fetchImpl(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
+      signal.throwIfAborted();
+      response = await awaitWithSignal(
+        this.fetchImpl(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
+          signal,
+          redirect: 'error',
+          body: JSON.stringify(this.buildBody(request)),
+        }),
         signal,
-        body: JSON.stringify(this.buildBody(request)),
-      });
+      );
     } catch (error) {
       // A caller-initiated cancel is not a provider failure.
-      if (request.signal?.aborted) throw error;
-      if (isAbortError(error)) {
+      if (request.signal?.aborted) throw request.signal.reason;
+      if (timeout.aborted || isAbortError(error)) {
         throw new TimeoutError(`Model "${this.model}" did not answer in time.`, 'TIMEOUT');
       }
       throw new UnavailableError(
-        `Could not reach the model provider: ${error instanceof Error ? error.message : String(error)}`,
+        'Could not reach the model provider.',
         MODEL_ERROR_CODES.unavailable,
       );
     }
@@ -229,10 +251,43 @@ export class GeminiModelProvider implements ModelProvider {
 
     let payload: GeminiPayload;
     try {
-      payload = (await response.json()) as GeminiPayload;
-    } catch {
+      const data: unknown = await readBoundedJson(response, signal);
+      signal.throwIfAborted();
+      const isRecord = (value: unknown): value is Record<string, unknown> =>
+        value !== null && typeof value === 'object' && !Array.isArray(value);
+      const malformed = new Error('Malformed model response structure');
+      if (!isRecord(data)) throw malformed;
+      if (data.candidates !== undefined) {
+        if (!Array.isArray(data.candidates)) throw malformed;
+        for (const candidate of data.candidates as unknown[]) {
+          if (!isRecord(candidate)) throw malformed;
+          if (candidate.content === undefined) continue;
+          if (!isRecord(candidate.content)) throw malformed;
+          const parts = candidate.content.parts;
+          if (parts === undefined) continue;
+          if (!Array.isArray(parts)) throw malformed;
+          for (const part of parts as unknown[]) {
+            if (!isRecord(part) || (part.text !== undefined && typeof part.text !== 'string'))
+              throw malformed;
+          }
+        }
+      }
+      if (
+        data.promptFeedback !== undefined &&
+        (!isRecord(data.promptFeedback) ||
+          (data.promptFeedback.blockReason !== undefined &&
+            typeof data.promptFeedback.blockReason !== 'string'))
+      ) {
+        throw malformed;
+      }
+      payload = data as GeminiPayload;
+    } catch (error) {
+      if (request.signal?.aborted) throw request.signal.reason;
+      if (timeout.aborted || isAbortError(error)) {
+        throw new TimeoutError(`Model "${this.model}" did not answer in time.`, 'TIMEOUT');
+      }
       throw new AppError(
-        'The model provider returned a body that is not JSON.',
+        'The model provider returned malformed JSON or an invalid response structure.',
         MODEL_ERROR_CODES.malformed,
         502,
       );

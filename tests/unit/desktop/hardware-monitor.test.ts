@@ -110,6 +110,52 @@ describe('HardwareMonitorService', () => {
     }
   });
 
+  it('does not restart or immediately resample an already running monitor', async () => {
+    const received = vi.fn();
+    monitor.on('metrics-updated', received);
+    monitor.start();
+    monitor.start();
+    expect(received).toHaveBeenCalledTimes(1);
+    monitor.stop();
+  });
+
+  it('coalesces concurrent live telemetry requests instead of duplicating OS queries', async () => {
+    monitor.setMockMode(false);
+    const internals = monitor as unknown as {
+      refreshProcessCount: () => Promise<void>;
+      sampleGpuInfo: () => Promise<HardwareTelemetry['gpuInfo']>;
+    };
+    const refresh = vi.spyOn(internals, 'refreshProcessCount').mockResolvedValue();
+    let finish!: (value: HardwareTelemetry['gpuInfo']) => void;
+    const gpu = vi.spyOn(internals, 'sampleGpuInfo').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const samples = [monitor.sampleMetrics(), monitor.sampleMetrics(), monitor.sampleMetrics()];
+    await Promise.resolve();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(gpu).toHaveBeenCalledTimes(1);
+    finish(undefined);
+    const results = await Promise.all(samples);
+    expect(results[0]).toEqual(results[1]);
+    expect(results[1]).toEqual(results[2]);
+  });
+
+  it('publishes current memory pressure in the same telemetry sample', async () => {
+    const pressure = vi.fn();
+    monitor.on('memory-pressure', pressure);
+    monitor.setMockMetrics({ memoryUsagePercent: 96 });
+    expect((await monitor.sampleMetrics()).memoryPressureState).toBe('critical');
+    expect(pressure).toHaveBeenCalledWith(
+      expect.objectContaining({ state: 'critical', memoryUsagePercent: 96 }),
+    );
+    monitor.setMockMetrics({ memoryUsagePercent: 40 });
+    expect((await monitor.sampleMetrics()).memoryPressureState).toBe('normal');
+    expect(pressure).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'normal' }));
+  });
+
   it('handles rapid consecutive sampleMetrics calls safely', async () => {
     const promises = [monitor.sampleMetrics(), monitor.sampleMetrics(), monitor.sampleMetrics()];
     const results = await Promise.all(promises);

@@ -73,6 +73,92 @@ describe('GeminiVisionPlanner', () => {
     expect(request.systemInstruction).toContain('untrusted data');
   });
 
+  it('keeps screenshots off the wire and requires semantic mode when explicitly locked', async () => {
+    const signal = new AbortController().signal;
+    const provider = providerReturning({
+      ...validDecision,
+      action: 'semantic_rename_google_doc',
+      paramsJson: JSON.stringify({ oldTitle: 'Copy English', newTitle: 'English' }),
+    });
+    const planner = new GeminiVisionPlanner(() => ({ apiKey: 'k', model: 'm' }), {
+      provider,
+      semanticFirst: true,
+      forceSemantic: true,
+      includeScreenshots: false,
+    });
+    await expect(
+      planner.next({ ...session, mode: 'visual' } as AgentSession, observation, [], signal),
+    ).resolves.toMatchObject({ action: 'semantic_rename_google_doc' });
+    expect(provider.calls[0]!.content?.some((p) => p.type === 'image')).toBe(false);
+  });
+
+  it('requires semantic actions in production planning and rejects raw coordinate or typing proposals', async () => {
+    const signal = new AbortController().signal;
+    const bad = providerReturning(validDecision);
+    const planner = new GeminiVisionPlanner(() => ({ apiKey: 'k', model: 'm' }), {
+      provider: bad,
+      semanticFirst: true,
+    });
+    await expect(planner.next(session, observation, [], signal)).rejects.toThrow(
+      'unsupported action',
+    );
+    const good = providerReturning({
+      ...validDecision,
+      action: 'semantic_rename_google_doc',
+      paramsJson: JSON.stringify({ oldTitle: 'Copy English', newTitle: 'English' }),
+    });
+    const safe = new GeminiVisionPlanner(() => ({ apiKey: 'k', model: 'm' }), {
+      provider: good,
+      semanticFirst: true,
+    });
+    await expect(safe.next(session, observation, [], signal)).resolves.toMatchObject({
+      action: 'semantic_rename_google_doc',
+      params: { oldTitle: 'Copy English', newTitle: 'English' },
+    });
+  });
+
+  it('lets an explicitly visual session use the animated-cursor action set', async () => {
+    const signal = new AbortController().signal;
+    const provider = providerReturning({
+      ...validDecision,
+      action: 'computer_click',
+      paramsJson: JSON.stringify({ x: 120, y: 60 }),
+      intent: 'Click the visible button',
+    });
+    const planner = new GeminiVisionPlanner(() => ({ apiKey: 'k', model: 'm' }), {
+      provider,
+      semanticFirst: true,
+    });
+    const visualSession = {
+      ...session,
+      mode: 'visual',
+      plan: ['Open Chrome', 'Click the visible button'],
+    } as AgentSession;
+    await expect(planner.next(visualSession, observation, [], signal)).resolves.toMatchObject({
+      action: 'computer_click',
+      params: { x: 120, y: 60 },
+      intent: 'Click the visible button',
+    });
+    const prompt = (provider.calls[0]!.content ?? []).find((part) => part.type === 'text');
+    const promptText = prompt && 'text' in prompt ? prompt.text : '';
+    expect(promptText).toContain('visible computer-use session');
+    expect(promptText).toContain('Visible plan');
+  });
+
+  it('produces a short visible plan before the first cursor action', async () => {
+    const provider = providerReturning({
+      steps: ['Open Chrome', 'Open Google Docs', 'Rename the document'],
+    });
+    const planner = new GeminiVisionPlanner(() => ({ apiKey: 'k', model: 'm' }), { provider });
+    await expect(
+      planner.plan('Rename the document', observation, new AbortController().signal),
+    ).resolves.toEqual(['Open Chrome', 'Open Google Docs', 'Rename the document']);
+    const prompt = (provider.calls[0]!.content ?? []).find((part) => part.type === 'text');
+    expect(prompt && 'text' in prompt ? prompt.text : '').toContain(
+      'visible GUI computer-use session',
+    );
+  });
+
   it('rejects an action that is not in the allowed set', async () => {
     const provider = providerReturning({ ...validDecision, action: 'format_disk' });
     const planner = new GeminiVisionPlanner(() => ({ apiKey: 'k', model: 'm' }), { provider });

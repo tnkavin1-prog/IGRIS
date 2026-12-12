@@ -277,9 +277,11 @@ async function main() {
   await buildScripts();
   copyManifest();
   buildIcons();
-  compileWin32Pin();
-  if (!extensionOnly) await buildBridge();
-  await buildDesktop();
+  if (!extensionOnly) {
+    compileWin32Pin();
+    await buildBridge();
+    await buildDesktop();
+  }
   report();
 }
 

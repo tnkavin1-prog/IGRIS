@@ -41,6 +41,7 @@ function makeProps(overrides: Partial<EmberHUDProps> = {}): EmberHUDProps {
     onSoundVolumeChange: vi.fn(),
     onAutoApproveChange: vi.fn(),
     onWakeWordChange: vi.fn(),
+    onSaveApiKey: vi.fn(async () => ({ ok: true, message: 'Saved' })),
     onCollapseToBar: vi.fn(),
     onCollapseToOrb: vi.fn(),
     onOpenConsole: vi.fn(),
@@ -118,6 +119,14 @@ describe('EmberHUD settings', () => {
     expect(container.querySelector('dialog')).toBeNull();
     expect(buttonByLabel('Open settings').getAttribute('aria-expanded')).toBe('false');
   };
+
+  it('displays saved-key status without receiving the credential', () => {
+    render(makeProps({ settings: { ...settings, apiKeyConfigured: true } }));
+    const dialog = openSettings();
+    const field = dialog.querySelector<HTMLInputElement>('input[type="password"]');
+    expect(field?.value).toBe('');
+    expect(field?.placeholder).toBe('Saved key hidden · paste replacement');
+  });
 
   it('opens the labelled settings dialog modally from the utility control', () => {
     // Spy on happy-dom's native methods without replacing their behavior.

@@ -1,9 +1,9 @@
 @echo off
 setlocal
-title GEMATRON - Autonomous AI Computer Intelligence
+title IGRIS - Autonomous AI Computer Intelligence
 
 echo ========================================================
-echo   PROJECT GEMATRON - MASTER SYSTEM LAUNCHER
+echo   PROJECT IGRIS - MASTER SYSTEM LAUNCHER
 echo   Autonomous AI Computer Intelligence System
 echo   Gemini 3.8 Flash + OpenCode + DeepSeek + GLM
 echo ========================================================
@@ -21,6 +21,6 @@ exit /b 0
 
 :failed
 echo(
-echo [ERROR] Gematron launcher encountered an error.
+echo [ERROR] IGRIS launcher encountered an error.
 pause
 exit /b 1
